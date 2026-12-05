@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-label="Quorum">
+  <rect width="32" height="32" rx="8" fill="#0B3B60"/>
+  <circle cx="16" cy="16" r="8" fill="none" stroke="#7FD1FF" stroke-width="2.5"/>
+  <circle cx="16" cy="16" r="3" fill="#7FD1FF"/>
+  <path d="M16 4v4M16 24v4M4 16h4M24 16h4" stroke="#7FD1FF" stroke-width="2" stroke-linecap="round"/>
+</svg>

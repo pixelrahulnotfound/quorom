@@ -1,0 +1,167 @@
+app:
+  id: ari:cloud:ecosystem::app/quorum
+  runtime:
+    name: nodejs24.x
+modules:
+  jira:adminPage:
+    - key: quorum-setup
+      title: Quorum Setup
+      function: ui-resolver
+      resource: ui-setup
+      resolver:
+        function: ui-resolver
+  jira:globalPage:
+    - key: quorum-hub
+      title: Quorum
+      function: ui-resolver
+      resource: ui-hub
+      resolver:
+        function: ui-resolver
+  jira:issuePanel:
+    - key: quorum-issue-panel
+      title: Quorum Reviews
+      icon: resource:static;icons/quorum.svg
+      resource: ui-issue-panel
+      resolver:
+        function: ui-resolver
+  rovo:agentConnector:
+    - key: quorum-reviewer
+      name: Quorum Reviewer
+      description: Runs your org's review chain on linked pull requests and reports findings in Jira.
+      icon: resource:static;icons/quorum-agent.svg
+      conversationStarters:
+        - Review the pull request linked to this work item
+        - What will my lead care about in this change?
+        - Why is this PR escalated to L3?
+      productContexts: [jira]
+      protocols:
+        agent2Agent:
+          version: '1.0'
+          jsonRpcTransport:
+            endpoint: a2a-endpoint
+            streaming: true
+  rovo:agent:
+    - key: quorum-concierge
+      name: Quorum Concierge
+      description: Answers questions about review status, findings and policy.
+      prompt: resource:static;prompts/concierge.txt
+      conversationStarters:
+        - Which PRs are blocked on review?
+        - Explain finding in PR 42
+        - Show my review profile summary
+      actions:
+        - quorum-get-review-status
+        - quorum-explain-finding
+        - quorum-request-review
+  rovo:mcp:
+    - key: quorum-mcp
+      name: Quorum Review Tools
+      tools:
+        - quorum-precheck
+        - quorum-get-precheck
+        - quorum-get-review-status
+        - quorum-request-review
+        - quorum-explain-finding
+  action:
+    - key: quorum-precheck
+      name: Pre-check a change against the review chain
+      function: act-precheck
+      description: Start an asynchronous pre-push review simulation for a branch or patch. Returns a precheckId immediately; poll quorum-get-precheck.
+      actionVerb: TRIGGER
+      inputs:
+        repo: { title: Repository (owner/name), type: string, required: true, description: GitHub repository the change belongs to }
+        branch: { title: Pushed branch, type: string, required: false, description: Branch already pushed to the repo; provide this OR patch }
+        patch: { title: Unified diff, type: string, required: false, description: Unified diff of unpushed work, max 60 KB; provide this OR branch }
+        baseBranch: { title: Base branch, type: string, required: false, description: Defaults to the repo default branch }
+        jiraKey: { title: Jira work item key, type: string, required: false, description: Optional key, e.g. SHOP-114, to add intent context }
+    - key: quorum-get-precheck
+      name: Get a precheck result
+      function: act-get-precheck
+      description: Fetch the status and per-level predicted objections for a precheck. Poll every 5-10 seconds until done.
+      actionVerb: GET
+      inputs:
+        precheckId: { title: Precheck ID, type: string, required: true, description: The precheckId returned by quorum-precheck }
+    - key: quorum-get-review-status
+      name: Get review status
+      function: act-get-review-status
+      description: Get the latest review chain status for a repository pull request or a Jira work item.
+      actionVerb: GET
+      inputs:
+        repo: { title: Repository (owner/name), type: string, required: false, description: GitHub repository }
+        prNumber: { title: Pull request number, type: number, required: false, description: Pull request number }
+        jiraKey: { title: Jira work item key, type: string, required: false, description: Jira key such as SHOP-114 }
+    - key: quorum-request-review
+      name: Request a review
+      function: act-request-review
+      description: Start a Quorum review run for a pull request or Jira work item.
+      actionVerb: TRIGGER
+      inputs:
+        repo: { title: Repository (owner/name), type: string, required: false, description: GitHub repository }
+        prNumber: { title: Pull request number, type: number, required: false, description: Pull request number }
+        jiraKey: { title: Jira work item key, type: string, required: false, description: Jira key such as SHOP-114 }
+        reason: { title: Reason, type: string, required: false, description: Optional reason for the review }
+    - key: quorum-explain-finding
+      name: Explain a finding
+      function: act-explain-finding
+      description: Fetch a finding with its evidence so the user can understand and fix it.
+      actionVerb: GET
+      inputs:
+        findingId: { title: Finding ID, type: string, required: true, description: The finding id from a review result }
+  endpoint:
+    - key: a2a-endpoint
+      remote: quorum-remote
+      route:
+        path: /a2a
+  webtrigger:
+    - key: quorum-relay
+      function: relay-webtrigger
+  consumer:
+    - key: context-consumer
+      queue: context-queue
+      function: context-assembler
+      resolver:
+        method: handle
+  trigger:
+    - key: on-install
+      function: on-install
+      events: [avi:forge:installed:app, avi:forge:upgraded:app]
+    - key: on-uninstall
+      function: on-uninstall
+      events: [avi:forge:uninstalled:app]
+  scheduledTrigger:
+    - key: housekeeping
+      function: housekeeping
+      interval: day
+function:
+  - { key: ui-resolver, handler: index.uiResolver }
+  - { key: relay-webtrigger, handler: index.relayWebtrigger }
+  - { key: context-assembler, handler: index.contextAssembler, timeoutSeconds: 300 }
+  - { key: on-install, handler: index.onInstall }
+  - { key: on-uninstall, handler: index.onUninstall }
+  - { key: housekeeping, handler: index.housekeeping }
+  - { key: act-precheck, handler: index.actPrecheck }
+  - { key: act-get-precheck, handler: index.actGetPrecheck }
+  - { key: act-get-review-status, handler: index.actGetReviewStatus }
+  - { key: act-request-review, handler: index.actRequestReview }
+  - { key: act-explain-finding, handler: index.actExplainFinding }
+remotes:
+  - key: quorum-remote
+    baseUrl: https://quorum-remote.example.com
+    operations: [fetch, compute]
+    auth:
+      appUserToken: { enabled: false }
+      appSystemToken: { enabled: false }
+resources:
+  - { key: static, path: static/ }
+  - { key: ui-setup, path: src/frontend/setup/index.tsx }
+  - { key: ui-hub, path: src/frontend/hub/index.tsx }
+  - { key: ui-issue-panel, path: src/frontend/issue-panel/index.tsx }
+permissions:
+  scopes:
+    - read:jira-work
+    - write:jira-work
+    - read:jira-user
+    - read:confluence-content.all
+    - search:confluence
+    - storage:app
+  external: {}
