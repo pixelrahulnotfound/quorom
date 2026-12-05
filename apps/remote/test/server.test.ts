@@ -91,6 +91,122 @@ describe('remote server', () => {
     expect(record.result?.findings.length).toBeGreaterThan(0);
   });
 
+  it('dedupes GitHub deliveries and skips drafts and opted-out labels', async () => {
+    const runtime = await makeTestServer();
+    app = runtime.app;
+    const tenant = await runtime.demo.tenant();
+    await runtime.store.linkInstallation(tenant.id, 43);
+    const base = {
+      action: 'opened',
+      installation: { id: 43 },
+      repository: { full_name: 'quorum-demo/shop-api' },
+      pull_request: { number: 200, head: { sha: 'head200' }, draft: false, labels: [] as Array<{ name: string }> },
+    };
+    const send = (payload: unknown, delivery: string) => {
+      const raw = JSON.stringify(payload);
+      return app!.inject({
+        method: 'POST',
+        url: '/webhooks/github',
+        headers: {
+          'content-type': 'application/json',
+          'x-github-event': 'pull_request',
+          'x-github-delivery': delivery,
+          'x-hub-signature-256': `sha256=${hmacHex('test-secret', raw)}`,
+        },
+        payload: raw,
+      });
+    };
+
+    const first = await send(base, 'delivery-1');
+    expect(first.statusCode).toBe(202);
+    expect(first.json().runId).toBeTruthy();
+    const duplicate = await send(base, 'delivery-1');
+    expect(duplicate.json().duplicate).toBe(true);
+
+    const draft = await send({ ...base, action: 'opened', pull_request: { ...base.pull_request, number: 201, draft: true } }, 'delivery-2');
+    expect(draft.json().ignored).toBe('draft');
+
+    const skipped = await send(
+      { ...base, pull_request: { ...base.pull_request, number: 202, labels: [{ name: 'quorum:skip' }] } },
+      'delivery-3',
+    );
+    expect(skipped.json().ignored).toBe('label:quorum:skip');
+  });
+
+  it('ignores /quorum review from users without write access', async () => {
+    const runtime = await makeTestServer();
+    app = runtime.app;
+    const tenant = await runtime.demo.tenant();
+    await runtime.store.linkInstallation(tenant.id, 44);
+    const payload = {
+      action: 'created',
+      installation: { id: 44 },
+      repository: { full_name: 'quorum-demo/shop-api' },
+      comment: { body: '/quorum review', author_association: 'NONE' },
+      issue: { number: 203, pull_request: {} },
+    };
+    const raw = JSON.stringify(payload);
+    const response = await app.inject({
+      method: 'POST',
+      url: '/webhooks/github',
+      headers: {
+        'content-type': 'application/json',
+        'x-github-event': 'issue_comment',
+        'x-github-delivery': 'delivery-4',
+        'x-hub-signature-256': `sha256=${hmacHex('test-secret', raw)}`,
+      },
+      payload: raw,
+    });
+    expect(response.statusCode).toBe(202);
+    expect(response.json().ignored).toBe('issue_comment');
+  });
+
+  it('is idempotent per PR head sha', async () => {
+    const runtime = await makeTestServer();
+    app = runtime.app;
+    const tenant = await runtime.demo.tenant();
+    const input = {
+      tenant,
+      repo: 'quorum-demo/shop-api',
+      prNumber: 300,
+      reason: 'test',
+      trigger: 'webhook' as const,
+      headSha: 'head300',
+    };
+    const first = await runtime.runner.requestRun(input);
+    const second = await runtime.runner.requestRun(input);
+    expect(second.id).toBe(first.id);
+  });
+
+  it('isolates tenants on run reads', async () => {
+    const runtime = await makeTestServer();
+    app = runtime.app;
+    const tenant = await runtime.demo.tenant();
+    const run = await runtime.runner.requestRun({
+      tenant,
+      repo: 'quorum-demo/shop-api',
+      prNumber: 400,
+      reason: 'isolation test',
+      trigger: 'manual',
+      headSha: 'head400',
+    });
+    await app.inject({
+      method: 'POST',
+      url: '/v1/forge/install',
+      headers: devHeaders('other-cloud'),
+      payload: {
+        relayUrl: 'https://other.example/relay',
+        secretB64: Buffer.from('0123456789abcdef0123456789abcdef').toString('base64'),
+        siteUrl: 'https://other.atlassian.net',
+      },
+    });
+    const list = await app.inject({ method: 'GET', url: '/v1/runs', headers: devHeaders('other-cloud') });
+    expect(list.statusCode).toBe(200);
+    expect(list.json().items).toEqual([]);
+    const direct = await app.inject({ method: 'GET', url: `/v1/runs/${run.id}`, headers: devHeaders('other-cloud') });
+    expect(direct.statusCode).toBe(404);
+  });
+
   it('runs a patch precheck and returns per-level objections', async () => {
     const runtime = await makeTestServer();
     app = runtime.app;

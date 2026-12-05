@@ -34,6 +34,8 @@ export interface Store {
   getTenantByCloudId(cloudId: string): Promise<Tenant | null>;
   getTenantByInstallation(installationId: number): Promise<Tenant | null>;
   linkInstallation(tenantId: string, installationId: number): Promise<void>;
+  claimDelivery(deliveryId: string): Promise<boolean>;
+  findRunByHead(tenantId: string, repo: string, prNumber: number, headSha: string): Promise<RunRecord | null>;
   softDeleteTenant(tenantId: string): Promise<void>;
 
   createRun(input: Omit<RunRecord, 'id' | 'createdAt' | 'updatedAt' | 'result' | 'error'>): Promise<RunRecord>;
@@ -74,6 +76,7 @@ export class MemoryStore implements Store {
   private policies = new Map<string, PolicyRecord>();
   private settings = new Map<string, SettingsRecord>();
   private a2a = new Map<string, A2ATask>();
+  private deliveries = new Map<string, number>();
 
   async healthy(): Promise<boolean> {
     return true;
@@ -117,6 +120,24 @@ export class MemoryStore implements Store {
   async linkInstallation(tenantId: string, installationId: number): Promise<void> {
     const tenant = this.tenants.get(tenantId);
     if (tenant) tenant.installationId = installationId;
+  }
+
+  async claimDelivery(deliveryId: string): Promise<boolean> {
+    const cutoff = Date.now() - 24 * 60 * 60 * 1000;
+    for (const [id, at] of this.deliveries) {
+      if (at < cutoff) this.deliveries.delete(id);
+    }
+    if (this.deliveries.has(deliveryId)) return false;
+    this.deliveries.set(deliveryId, Date.now());
+    return true;
+  }
+
+  async findRunByHead(tenantId: string, repo: string, prNumber: number, headSha: string): Promise<RunRecord | null> {
+    return (
+      [...this.runs.values()]
+        .filter((run) => run.tenantId === tenantId && run.repo === repo && run.prNumber === prNumber && run.headSha === headSha)
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0] ?? null
+    );
   }
 
   async softDeleteTenant(tenantId: string): Promise<void> {

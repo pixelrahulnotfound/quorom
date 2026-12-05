@@ -30,6 +30,10 @@ export class ReviewRunner {
     trigger: RunRecord['trigger'];
     headSha?: string | null;
   }): Promise<RunRecord> {
+    if (input.headSha) {
+      const existing = await this.deps.store.findRunByHead(input.tenant.id, input.repo, input.prNumber, input.headSha);
+      if (existing && existing.status !== 'failed' && existing.status !== 'canceled') return existing;
+    }
     const run = await this.deps.store.createRun({
       tenantId: input.tenant.id,
       repo: input.repo,

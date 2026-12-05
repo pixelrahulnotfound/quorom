@@ -106,6 +106,10 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
     } else if (deps.env.NODE_ENV === 'production') {
       return fail(reply, 500, 'webhook_secret_missing', 'GITHUB_WEBHOOK_SECRET is required in production.');
     }
+    const delivery = header(request, 'x-github-delivery');
+    if (delivery && !(await deps.store.claimDelivery(delivery))) {
+      return reply.code(202).send({ accepted: true, duplicate: true });
+    }
     const event = header(request, 'x-github-event');
     const payload = request.body as Record<string, any>;
     const installationId = Number(payload.installation?.id ?? 0);
@@ -115,6 +119,15 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
       const action = String(payload.action ?? '');
       if (!['opened', 'synchronize', 'reopened', 'ready_for_review'].includes(action)) {
         return reply.code(202).send({ accepted: true, ignored: `pull_request.${action}` });
+      }
+      const labels = (payload.pull_request.labels ?? []).map((label: { name?: string }) => label.name);
+      if (labels.includes('quorum:skip')) {
+        return reply.code(202).send({ accepted: true, ignored: 'label:quorum:skip' });
+      }
+      const policyRecord = await deps.store.getPolicy(tenant.id, null);
+      const reviewDrafts = Boolean((policyRecord?.policy as Record<string, unknown> | undefined)?.reviewDrafts ?? DEFAULT_POLICY.reviewDrafts);
+      if (payload.pull_request.draft && !reviewDrafts) {
+        return reply.code(202).send({ accepted: true, ignored: 'draft' });
       }
       const run = await deps.runner.requestRun({
         tenant,
@@ -129,7 +142,9 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
 
     if (event === 'issue_comment' && tenant && payload.action === 'created') {
       const body = String(payload.comment?.body ?? '');
-      if (/^\/quorum\s+review\b/i.test(body) && payload.issue?.pull_request) {
+      const association = String(payload.comment?.author_association ?? '');
+      const canCommand = ['OWNER', 'MEMBER', 'COLLABORATOR'].includes(association);
+      if (canCommand && /^\/quorum\s+review\b/i.test(body) && payload.issue?.pull_request) {
         const run = await deps.runner.requestRun({
           tenant,
           repo: String(payload.repository.full_name),
