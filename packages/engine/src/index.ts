@@ -8,6 +8,8 @@ export * from './findings';
 export * from './brief';
 export * from './publisher';
 export * from './pipeline';
+export * from './precheck';
+export * from './demo-fixture';
 export * from './ports';
 export * from './llm-schemas';
 export * from './prompts';
