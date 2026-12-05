@@ -66,7 +66,12 @@ and the upgrade path.
     Profiles default to role labels; person-scoped mining is opt-in and requires consent, as
     specified. The consent/audit storage lands with the Postgres store.
 
-13. **Demo repo mirror and DeepWiki indexing are external.**
+13. **Traceability IDs are listed in the checker, not parsed from `specs.md`.**
+    `scripts/check-traceability.ts` holds the required P0 ID list because `specs.md` is a
+gitignored hackathon input and is absent in a clean clone/CI. The checker still fails when a
+required ID has no row in `docs/TRACEABILITY.md`.
+
+14. **Demo repo mirror and DeepWiki indexing are external.**
     `fixtures/demo/shop-api` is the source snapshot. The public mirror
     `quorum-demo/shop-api` and its deepwiki.com index must be created outside this repo before
     a live demo that relies on DeepWiki.
