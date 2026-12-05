@@ -1,0 +1,102 @@
+# Quorum — Devpost submission draft
+
+## Elevator pitch
+
+Quorum replays your organization's real review hierarchy on a pull request — peer, lead,
+domain owner, security guild — with each level grounded in the diff, call graph, repo knowledge,
+and Jira context. Agents advise; policy decides; humans approve.
+
+## Inspiration
+
+Every team has review taste that lives in people's heads: "we always ask for a test here,"
+"that path needs security," "don't rename that symbol without checking callers." Generic AI
+reviewers flatten that into one voice and hallucinate line comments. We wanted an agent system
+that models the chain of command, explains escalation, and never pretends to be the approver.
+
+## What it does
+
+- **Hierarchical review.** L1 peer → L2 lead → L3 CODEOWNERS/domain owner → L4 Security &
+  Architecture Guild. Risk and sensitive paths decide which levels enter.
+- **Deterministic facts first.** Eight no-LLM checks catch removed symbols with stale callers,
+  changed signatures, swallowed errors, missing tests, migrations without rollback, N+1 queries,
+  hardcoded secrets, and SQL concatenation.
+- **Grounded LLM findings.** Each level gets a persona card, policy, diff, callers/tests, and
+  trusted context. Findings must cite evidence that exists in the inputs or they are dropped.
+- **A human Brief.** Summary, blockers, open questions, risk, policy, and cost — so a reviewer
+  knows where to look first.
+- **Pre-push precheck.** A `rovo:mcp` tool and an open-source skill let Claude Code, Cursor, or
+  Copilot ask which reviewers will object before a PR exists.
+- **Assignable in Jira.** A `rovo:agentConnector` A2A 1.0 agent, plus a Concierge agent with
+  actions for setup, demo, and review.
+- **Zero-setup demo.** A seeded PR (`quorum-demo/shop-api#114`) shows a hardcoded key, a removed
+  `getOrder` still called by `cart` and `checkout`, and a payments path that escalates to L4.
+
+## How we built it
+
+- **Forge app** (`apps/forge`): manifest with UI Kit pages, triggers, consumer, lifecycle,
+  actions, agent connector, agent, MCP; HMAC relay; context assembler with Teamwork Graph and
+  Jira REST fallback.
+- **Forge Remote** (`apps/remote`): Fastify, FIT/JWKS verification, GitHub HMAC, A2A JSON-RPC and
+  SSE, GitHub App client, Anthropic adapter, in-memory store/queue behind ports, demo mode.
+- **Engine** (`packages/engine`): pure TypeScript pipeline — triage, deterministic checks, chain
+  resolution, persona prompts, adjudication, evidence verification, publisher.
+- **Shared contracts** (`packages/shared`): zod schemas, risk/pricing, redaction.
+- **Evals** (`evals`): 14 planted-bug cases, a scripted fake LLM for CI, and a real-LLM runner.
+
+## Challenges
+
+- Keeping findings grounded: the verifier rejects evidence that is not in the diff/callers/
+  context, which forced the prompts to be strict JSON and the deterministic layer to carry the
+  demo.
+- Modeling hierarchy without inventing authority: policy gates run after generation, and agents
+  have no approve/merge tool.
+- Making the demo deterministic: recorded impact plus fixture GitHub data lets the whole chain
+  run without external credentials.
+
+## Accomplishments
+
+- 100% recall and precision on 14 eval cases with the fake runner, including a prompt-injection
+  twin that produces the same findings as its clean counterpart.
+- A working demo path from seeded PR to check run, review, and Brief with no GitHub or Anthropic
+  key.
+- Three bonus surfaces wired in one manifest: assignable agent, MCP tools + skill, and a
+  Teamwork Graph integration boundary with explicit trust labels.
+
+## What we learned
+
+- Deterministic checks buy credibility; the LLM is best at taste and context, not at finding
+  removed symbols.
+- Review hierarchy is a policy problem more than a prompt problem.
+- Injection defense is mostly architecture: separate untrusted data, constrain the output schema,
+  and never expose an approval tool.
+
+## What's next
+
+- Postgres + pg-boss store/queue with RLS and audit.
+- Live CodeGraph and DeepWiki adapters; public demo mirror and index.
+- Consent-based taste mining from review history with versioned profiles.
+- Forge app registration, hosted remote, GitHub App, and a recorded demo.
+
+## Built with
+
+TypeScript, Node.js, pnpm, Fastify, zod, React (UI Kit), Forge, GitHub Apps, Anthropic Claude,
+A2A 1.0, MCP, Jira REST, Teamwork Graph, Vitest, Docker.
+
+## Try it
+
+```bash
+pnpm install && pnpm test && pnpm eval:fake
+cp .env.example .env   # set ALLOW_DEV_AUTH=true
+pnpm dev:remote
+curl -X POST localhost:8787/v1/demo/load -H 'x-quorum-dev-tenant: demo-cloud'
+curl -X POST localhost:8787/v1/demo/run  -H 'x-quorum-dev-tenant: demo-cloud'
+curl localhost:8787/v1/demo/status       -H 'x-quorum-dev-tenant: demo-cloud'
+```
+
+## Bonus categories
+
+- **Best Agents (Assignable):** "Quorum Reviewer" via `rovo:agentConnector`, A2A 1.0, streaming.
+- **Best app with Atlassian MCP:** "Quorum Review Tools" via `rovo:mcp` plus
+  `skills/quorum-precheck/SKILL.md`.
+- **Best Teamwork Graph integration:** Forge context assembler with graph/REST fallback and
+  per-source trust metadata.

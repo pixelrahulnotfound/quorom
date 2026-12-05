@@ -12,6 +12,7 @@
     "build": "pnpm -r --if-present build",
     "typecheck": "pnpm -r --if-present typecheck",
     "test": "pnpm -r --if-present test",
+    "check:traceability": "tsx scripts/check-traceability.ts",
     "eval:fake": "pnpm --filter @quorum/evals eval:fake",
     "dev:remote": "pnpm --filter @quorum/remote dev",
     "dev:forge": "pnpm --filter @quorum/forge dev"

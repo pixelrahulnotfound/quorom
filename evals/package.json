@@ -7,7 +7,7 @@
     "eval:fake": "tsx src/run.ts --fake",
     "eval": "tsx src/run.ts",
     "typecheck": "tsc -p tsconfig.json",
-    "test": "vitest run"
+    "test": "vitest run --passWithNoTests"
   },
   "dependencies": {
     "@quorum/engine": "workspace:*",

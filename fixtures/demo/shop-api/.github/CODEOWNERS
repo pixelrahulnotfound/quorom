@@ -1,0 +1,5 @@
+# Quorum demo CODEOWNERS. Last matching pattern wins.
+* @dev
+src/payments/ @maya
+src/auth/ @maya
+migrations/ @sam

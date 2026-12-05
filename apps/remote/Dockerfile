@@ -5,8 +5,10 @@ WORKDIR /app
 
 COPY package.json pnpm-workspace.yaml pnpm-lock.yaml tsconfig.base.json ./
 COPY apps/remote/package.json apps/remote/package.json
+COPY apps/forge/package.json apps/forge/package.json
 COPY packages/shared/package.json packages/shared/package.json
 COPY packages/engine/package.json packages/engine/package.json
+COPY evals/package.json evals/package.json
 RUN pnpm install --frozen-lockfile
 
 COPY apps/remote apps/remote

@@ -1,6 +1,6 @@
-import { createHmac, timingSafeEqual } from 'node:crypto';
 import { requestJira, route } from '@forge/api';
 import { getStoredTenant } from './lifecycle';
+import { verifyRelaySignature } from './verify';
 
 export interface WebtriggerRequest {
   method?: string;
@@ -25,7 +25,7 @@ export async function relayWebtrigger(request: WebtriggerRequest): Promise<{
   const body = request.body ?? '';
   const ts = request.headers?.['x-quorum-ts'] ?? request.headers?.['X-Quorum-Ts'] ?? '';
   const sig = request.headers?.['x-quorum-sig'] ?? request.headers?.['X-Quorum-Sig'] ?? '';
-  if (!verify(tenant.secretB64, ts, body, sig)) return response(401, { error: 'Invalid relay signature.' });
+  if (!verifyRelaySignature(tenant.secretB64, ts, body, sig)) return response(401, { error: 'Invalid relay signature.' });
 
   const path = request.path ?? '';
   if (!path.endsWith('/notify')) return response(200, { ok: true });
@@ -48,18 +48,6 @@ export async function relayWebtrigger(request: WebtriggerRequest): Promise<{
     }
   }
   return response(200, { ok: true });
-}
-
-function verify(secretB64: string, timestamp: string, body: string, signature: string): boolean {
-  const ts = Number(timestamp);
-  if (!Number.isFinite(ts) || Math.abs(Date.now() / 1000 - ts) > 300) return false;
-  const expected = createHmac('sha256', Buffer.from(secretB64, 'base64')).update(`${timestamp}.${body}`, 'utf8').digest('hex');
-  if (expected.length !== signature.length) return false;
-  try {
-    return timingSafeEqual(Buffer.from(expected, 'hex'), Buffer.from(signature, 'hex'));
-  } catch {
-    return false;
-  }
 }
 
 function toAdf(message: string, prUrl?: string): Record<string, unknown> {
