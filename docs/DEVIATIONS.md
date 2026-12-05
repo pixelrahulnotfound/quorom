@@ -71,7 +71,11 @@ and the upgrade path.
 gitignored hackathon input and is absent in a clean clone/CI. The checker still fails when a
 required ID has no row in `docs/TRACEABILITY.md`.
 
-14. **Demo repo mirror and DeepWiki indexing are external.**
+14. **Re-review does not resolve prior threads.**
+    Prior findings are fed back into prompts and escalation, and fingerprints prevent duplicates, but
+the `addressed`/`superseded` transitions and GitHub `resolveReviewThread` calls are not wired.
+
+15. **Demo repo mirror and DeepWiki indexing are external.**
     `fixtures/demo/shop-api` is the source snapshot. The public mirror
     `quorum-demo/shop-api` and its deepwiki.com index must be created outside this repo before
     a live demo that relies on DeepWiki.
