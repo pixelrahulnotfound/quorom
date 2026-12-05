@@ -1,0 +1,17 @@
+# Hackathon source material is intentionally kept out of git
+details.md
+specs.md
+
+node_modules/
+dist/
+coverage/
+*.log
+.env
+.env.*
+!.env.example
+.forge/
+.quorum-work/
+work/
+.DS_Store
+*.tsbuildinfo
+evals/report.md

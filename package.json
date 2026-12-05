@@ -1,0 +1,25 @@
+{
+  "name": "quorum",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Agent code review that follows your chain of command.",
+  "license": "Apache-2.0",
+  "packageManager": "pnpm@11.13.1",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "pnpm -r --if-present build",
+    "typecheck": "pnpm -r --if-present typecheck",
+    "test": "pnpm -r --if-present test",
+    "eval:fake": "pnpm --filter @quorum/evals eval:fake",
+    "dev:remote": "pnpm --filter @quorum/remote dev",
+    "dev:forge": "pnpm --filter @quorum/forge dev"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.5",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.3",
+    "vitest": "^2.1.8"
+  }
+}
