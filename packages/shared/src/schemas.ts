@@ -371,6 +371,7 @@ export const PersonaSpecSchema = z.object({
   displayLabel: z.string(),
   mode: z.enum(['agent_review', 'agent_brief_for_human', 'skip']),
   focus: z.array(CategorySchema),
+  enterWhen: z.union([z.literal('always'), z.array(EnterWhenSchema)]),
   humanRequired: z.boolean(),
   blocking: z.boolean(),
   maxComments: z.number().int(),
