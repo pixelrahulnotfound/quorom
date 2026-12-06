@@ -1,6 +1,7 @@
 import { A2AService } from './a2a';
 import { FITVerifier } from './auth';
 import { DemoService } from './demo';
+import { createDatabase } from './database';
 import { env } from './env';
 import { FixtureGitHub } from './github-fixture';
 import { GitHubClient } from './github';
@@ -14,6 +15,11 @@ import { MemoryStore } from './store';
 import type { RunRecord, Tenant } from './types';
 
 async function main() {
+  if (env.NODE_ENV === 'production') {
+    throw new Error('Production startup is disabled until the Postgres-backed Store and durable queue are configured.');
+  }
+  const database = env.DATABASE_URL ? createDatabase(env.DATABASE_URL) : null;
+  if (database) await database.migrate();
   const store = new MemoryStore();
   const queue = new InMemoryQueue();
   const llm = env.ANTHROPIC_API_KEY ? new AnthropicLLM(env) : null;
@@ -43,6 +49,7 @@ async function main() {
   const shutdown = async () => {
     await queue.stop();
     await app.close();
+    await database?.close();
     process.exit(0);
   };
   process.on('SIGTERM', shutdown);

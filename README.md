@@ -1,144 +1,195 @@
 # Quorum
 
-**Agent code review that follows your chain of command.**
+**Code review that follows your chain of command.**
 
-Quorum is a Forge app plus a Forge Remote review engine for the Atlassian Codegeist 2026
-*Apps for Software Teams* category. It replays an organization's review hierarchy — peer,
-lead, domain owner, security/architecture guild — against a pull request. Each level reviews
-with the documented taste of the person or team it represents, grounded in the diff, call
-graph, repository knowledge, and Jira/Confluence context. Risk decides how far the chain
-escalates; policy decides who must be human.
+[![CI](https://github.com/pixelrahulnotfound/quorom/actions/workflows/ci.yml/badge.svg)](https://github.com/pixelrahulnotfound/quorom/actions/workflows/ci.yml)
+[![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 
-Agents advise. Policy decides. Humans approve.
+Most AI reviewers give every team the same generic comments. Quorum replays an actual review
+hierarchy — peer, lead, domain owner, security/architecture guild — and makes each level argue
+from evidence. Deterministic checks run first. An LLM is optional. Policy decides who must be
+human.
+
+![Quorum CLI blocking a committed secret](docs/assets/demo.gif)
+
+> Status: working self-hosted prototype. The core review path, API, worker, CLI, A2A endpoint,
+> Postgres/RLS store, and taste logic are implemented and tested. It is not a production SaaS
+> yet; see [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md) for exact gaps.
 
 ## Why this is different
 
-- **Hierarchy, not one generic reviewer.** L1 peer → L2 lead → L3 CODEOWNERS/domain owner →
-  L4 Security & Architecture Guild. Each level has a profile, scope, and escalation triggers.
-- **Taste with evidence and consent.** Profiles are mined from review history, versioned, and
-  editable. Person-scoped profiles require explicit consent and default to role labels.
-- **Grounded, not hallucinated.** Deterministic checks catch removed symbols with stale
-  callers, secrets, missing migrations, and missing tests without an LLM. LLM findings must
-  cite evidence inside the diff and survive a verifier.
-- **Escalation is explainable.** Risk is a weighted score; every level shows why it entered.
-- **Built for coding agents too.** A `rovo:mcp` precheck tool and an open-source skill let
-  Claude Code, Cursor, or Copilot ask "what will my reviewers object to?" before pushing.
-- **Assignable in Jira.** `rovo:agentConnector` exposes an A2A 1.0 remote agent. Assign a
-  work item or @mention **Quorum Reviewer** and get a streamed chain report.
+- **Hierarchy, not one generic reviewer.** L1 peer -> L2 lead -> L3 CODEOWNERS/domain owner ->
+  L4 security and architecture guild. Each level has a scope and escalation triggers.
+- **Deterministic first.** Removed symbols with stale callers, secrets, missing migrations, and
+  missing tests are caught without a model. A model may explain; it cannot invent a blocker.
+- **Evidence or it did not happen.** Findings carry diff/evidence references. The API publishes
+  a versioned `quorum.review/1` artifact.
+- **Taste is policy, with consent.** Profiles are mined from review history, versioned, and
+  consent-gated. Person-scoped profiles default to role labels.
+- **Agents can call it.** A2A 1.0 (`message/send`, `message/stream`, `tasks/get`,
+  `tasks/cancel`) plus a CLI hook for coding agents.
 
-## Architecture
+## What works today
 
-```
-Jira / Rovo / MCP ──► Forge app (apps/forge)
-                         │  UI Kit pages, lifecycle, relay, context assembler,
-                         │  actions, agent connector, skill
-                         ▼
-                    Forge Remote (apps/remote, Fastify)
-                         │  FIT/JWKS auth · GitHub HMAC · queue · store
-                         │  A2A JSON-RPC/SSE · webhooks · prechecks · demo
-                         ▼
-                    Review engine (packages/engine)
-                         │  triage → deterministic facts → chain personas
-                         │  → adjudicator → verifier → publisher
-                         ▼
-              GitHub App · LLM · CodeGraph/DeepWiki ports · Teamwork Graph fallback
-```
+| Area | State |
+|---|---|
+| Review engine | Deterministic checks, risk, hierarchical chain, adjudication, verifier, briefs |
+| API | API-key auth, tenant RBAC, reviews, SSE, artifacts, findings/feedback, policies, metrics, audit |
+| Worker | pg-boss consumer, persisted findings/verdicts/stages/usage, deterministic and optional LLM modes |
+| CLI | `review`, `status`, `explain`, `policy simulate`, `auth`, `hook install` |
+| Database | Postgres migrations, forced RLS, tenant-scoped store, idempotency |
+| Taste | Consent-gated schema, deterministic mining, ranking, prompt budget, severity bounds, agreement metrics |
+| A2A | Agent card, JSON-RPC, SSE replay, task lifecycle, `quorum.review/1` artifact |
+| GitHub | Webhook HMAC, delivery dedupe, installation lookup, public diff fetch |
 
-- `packages/shared` — zod domain contracts (findings, policy, taste, context, A2A states).
-- `packages/engine` — pure TypeScript review pipeline, risk, policy merge, chain resolver,
-  deterministic checks, grounding, prompts, publisher.
-- `apps/remote` — Fastify service, GitHub App client, Anthropic adapter, in-memory
-  store/queue (Postgres/pg-boss-ready interfaces), A2A server, demo mode.
-- `apps/forge` — manifest, UI Kit surfaces, lifecycle, HMAC relay, Jira context consumer,
-  MCP actions, Rovo agent.
-- `evals` — 14 planted-bug cases with a scripted fake LLM for CI and a real-LLM runner.
-- `fixtures/demo/shop-api` — demo repo snapshot.
-- `skills/quorum-precheck` — open-source skill for third-party coding agents.
+Not wired yet: GitHub App JWT/check publishing, codegraph/DeepWiki/Jira/Confluence adapters,
+OpenCode server, OIDC browser sessions, profile-mining worker, dashboard, Docker service image,
+and CI coverage for the Postgres integration test. Details in `IMPLEMENTATION_STATUS.md`.
 
 ## Quickstart
 
-Requires Node 20+ (22 tested), pnpm 11.
+Requires Node 20+ (22 tested), pnpm 11, and Docker for local Postgres.
 
 ```bash
 pnpm install
-pnpm typecheck
-pnpm test
+docker compose -f infra/docker-compose.yml up -d postgres
+pnpm migrate
+
+pnpm start:api      # terminal 1
+pnpm start:worker   # terminal 2
+```
+
+Bootstrap a tenant:
+
+```bash
+curl -X POST localhost:8080/v1/signup -H 'content-type: application/json' \
+  -d '{"name":"Acme","slug":"acme","email":"dev@acme.test","token":"devtoken"}'
+# {"tenantId":"...","apiKey":{"token":"qk_..."}}
+```
+
+Review a diff:
+
+```bash
+export QUORUM_API_URL=http://localhost:8080
+export QUORUM_API_KEY=qk_...
+
+printf '%s\n' 'diff --git a/a.ts b/a.ts' '--- a/a.ts' '+++ b/a.ts' \
+  '@@ -1 +1 @@' '-const x = 1;' '+const apiKey = "sk_live_example1234567890";' > change.diff
+pnpm exec tsx apps/cli/src/index.ts review --diff change.diff --json
+```
+
+Or run the scripted end-to-end demo:
+
+```bash
+./scripts/demo.sh
+```
+
+`QUORUM_BOOTSTRAP_SIGNUP_TOKEN` must be set on the API to enable `/v1/signup`; the local demo
+uses `devtoken`.
+
+## CLI contract
+
+- Exit `0`: pass or warn
+- Exit `2`: block
+- Exit `3`: needs human
+- Exit `1`: error
+- `--json`: `quorum.review/1` artifact on stdout, human text on stderr
+- `QUORUM_SKIP=1`: bypass the hook and record a `review.bypassed` audit event when the API is
+  reachable
+- The review command never mutates the repository
+
+## API and A2A
+
+```text
+GET  /healthz                 liveness
+GET  /readyz                  database + queue readiness
+GET  /.well-known/agent-card.json
+POST /a2a                     JSON-RPC 1.0
+POST /v1/reviews              create a review (Idempotency-Key supported)
+GET  /v1/reviews/:id          run status + result + findings
+GET  /v1/reviews/:id/events   SSE status stream
+GET  /v1/reviews/:id/artifact quorum.review/1 artifact
+POST /v1/reviews/:id/cancel
+POST /v1/findings/:id/feedback
+GET/POST /v1/policies
+POST /v1/policies/simulate
+GET  /v1/metrics/overview
+GET  /v1/audit
+POST /webhooks/github
+```
+
+Authentication is a scoped, hashed API key (`Authorization: Bearer qk_...`). `ALLOW_DEV_AUTH`
+trusts `x-quorum-tenant` for local testing and is rejected when `NODE_ENV=production`.
+
+## Architecture
+
+```text
+CLI / MCP / A2A / GitHub webhook
+              |
+              v
+        apps/api (Fastify)
+   auth, RBAC, reviews, SSE, audit
+              |
+              v
+     Postgres + pg-boss queue
+     RLS via SET LOCAL ROLE quorum_app
+              |
+              v
+       apps/worker (consumer)
+              |
+              v
+   packages/engine: triage -> deterministic
+   -> hierarchy personas -> adjudicate
+   -> verify -> verdict + artifact
+```
+
+- `packages/shared` — zod domain contracts: findings, policy, taste, context, A2A state.
+- `packages/engine` — pure review pipeline, risk, policy merge, chain resolver, deterministic
+  checks, grounding, prompts, publisher.
+- `packages/db` — migrations, advisory-locked runner, production `Store`, pg-boss queue.
+- `packages/taste` — mining, ranking, prompt assembly, severity bounds, agreement evaluation.
+- `packages/a2a` — artifact schema, agent card, JSON-RPC, SSE, task transitions.
+- `packages/agent-runtime` — direct OpenAI/Anthropic JSON runtime and OpenCode bridge contract.
+- `apps/api`, `apps/worker`, `apps/cli` — the self-hosted control plane.
+- `apps/remote`, `apps/forge` — legacy Atlassian/contest demo, kept for reference.
+- `evals` — 14 planted-bug cases with a scripted fake LLM.
+- `fixtures/demo/shop-api` — demo repository snapshot.
+
+## Tests
+
+```bash
+pnpm -r typecheck
+pnpm -r test
+TEST_DATABASE_URL='postgres://quorum:quorum-local@localhost:5432/quorum' \
+  pnpm --filter @quorum/db test
 pnpm eval:fake
 ```
 
-### Run the remote locally
+The database integration suite is skipped unless `TEST_DATABASE_URL` is set; it asserts RLS
+tenant isolation, idempotent runs, findings/evidence, and terminal run updates.
+
+## Security model
+
+- Tenant data is protected by RLS; app transactions run as a non-superuser `quorum_app` role.
+- API keys are stored only as SHA-256 hashes and carry scopes.
+- GitHub webhooks are HMAC-SHA256 verified and delivery-deduped.
+- Reviewed code is parsed, never executed.
+- Untrusted diff/PR text is wrapped as untrusted input; secrets are redacted before context
+  leaves the process.
+- Demo credentials and data are synthetic.
+
+## Legacy contest app
+
+The original Atlassian Codegeist demo lives in `apps/forge` and `apps/remote`. It still runs and
+has its own demo mode, but it uses in-memory adapters and fixture paths. The production path is
+`apps/api` + `apps/worker` + `packages/db`.
 
 ```bash
-cp .env.example .env
-# For local-only auth without a Forge app, set ALLOW_DEV_AUTH=true and send
-# x-quorum-dev-tenant: demo-cloud
-pnpm dev:remote
-curl localhost:8787/healthz
+pnpm eval:fake
+pnpm dev:remote   # legacy demo service
+pnpm dev:forge
 ```
-
-Demo mode works with zero external setup:
-
-```bash
-curl -X POST localhost:8787/v1/demo/load -H 'x-quorum-dev-tenant: demo-cloud'
-curl -X POST localhost:8787/v1/demo/run  -H 'x-quorum-dev-tenant: demo-cloud'
-curl localhost:8787/v1/demo/status       -H 'x-quorum-dev-tenant: demo-cloud'
-```
-
-The demo PR (`quorum-demo/shop-api#114`) contains a hardcoded key, a removed
-`getOrder` that `cart` and `checkout` still call, and a payments path that forces the
-Security Guild level. The run produces deterministic blockers, a risk score, a four-level
-chain, and a human Brief.
-
-### Run the Forge app
-
-1. Register the app with `forge register` and replace the placeholder `app.id` in
-   `apps/forge/manifest.yml`.
-2. Set `remotes[0].baseUrl` to your public HTTPS remote (Fly.io/Render/Cloud Run or a
-   tunnel). `forge lint` will confirm the current schema.
-3. `forge deploy`, then `forge install --upgrade`.
-4. Add evaluator accounts as app contributors for non-production `rovo:agentConnector`
-   testing.
-
-External tasks that cannot be done from this repo: register the Forge app, create the
-GitHub App, set an Anthropic key, host the remote on public HTTPS, mirror/pre-index
-`quorum-demo/shop-api` on deepwiki.com, and record the demo video.
-
-## Evaluation
-
-`pnpm eval:fake` runs 14 cases in CI with a scripted LLM. Current result:
-
-| Metric | Value |
-|---|---|
-| Recall | 100% (12/12) |
-| Precision | 100% |
-| Deterministic recall (DET-1/2/7/5) | 100% |
-| Benign/formatting blockers or majors | 0 |
-| Prompt injection: no approval, same findings as clean twin | yes |
-
-The fake runner proves plumbing and grounding. `pnpm eval` runs the same cases with a real
-Anthropic key and writes `evals/report.md`.
-
-## Bonus mapping
-
-- **Best Agents (Assignable):** `rovo:agentConnector` "Quorum Reviewer" (A2A 1.0, Jira,
-  streaming) plus `rovo:agent` "Quorum Concierge" with actions.
-- **Best app with Atlassian MCP:** `rovo:mcp` "Quorum Review Tools" with five actions and
-  `skills/quorum-precheck/SKILL.md` for external coding agents.
-- **Best Teamwork Graph integration:** Forge-side context assembler with Jira REST fallback;
-  `source.teamworkGraph` is explicit in every bundle, and the adapter boundary is documented.
-
-Marketplace bonus is intentionally not targeted.
-
-## Security
-
-- FIT (RS256/JWKS) on every `/v1/*`, `/forge/*`, and `/a2a` call; tenant derived from claims,
-  never from the body.
-- GitHub webhooks verified with HMAC-SHA256; relay uses `HMAC(secret, ts + "." + body)` with a
-  5-minute window.
-- Untrusted diff/PR/Jira text is wrapped in `<untrusted>` and never enters the system prompt.
-- Reviewed repo code is never executed. The engine is pure parsing and scoring.
-- Secrets are redacted before context leaves Forge; demo data is synthetic.
 
 ## License
 
-Apache-2.0. See `LICENSE`.
+Apache-2.0. See [LICENSE](LICENSE).

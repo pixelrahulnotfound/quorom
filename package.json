@@ -15,12 +15,22 @@
     "check:traceability": "tsx scripts/check-traceability.ts",
     "eval:fake": "pnpm --filter @quorum/evals eval:fake",
     "dev:remote": "pnpm --filter @quorum/remote dev",
-    "dev:forge": "pnpm --filter @quorum/forge dev"
+    "dev:forge": "pnpm --filter @quorum/forge dev",
+    "dev:api": "pnpm --filter @quorum/api dev",
+    "dev:worker": "pnpm --filter @quorum/worker dev",
+    "dev:cli": "pnpm --filter @quorum/cli dev",
+    "start:api": "pnpm --filter @quorum/api start",
+    "start:worker": "pnpm --filter @quorum/worker start",
+    "migrate": "pnpm --filter @quorum/db exec tsx -e \"import {createDatabase} from './src/index.ts'; const db=createDatabase(process.env.DATABASE_URL ?? 'postgres://quorum:quorum-local@localhost:5432/quorum'); db.migrate().then((n)=>{console.log('applied',n); return db.close()})\""
   },
   "devDependencies": {
     "@types/node": "^22.10.5",
     "tsx": "^4.19.2",
     "typescript": "^5.7.3",
     "vitest": "^2.1.8"
+  },
+  "dependencies": {
+    "drizzle-orm": "^0.45.4",
+    "pg-boss": "^12.41.0"
   }
 }

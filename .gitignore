@@ -15,3 +15,5 @@ work/
 .DS_Store
 *.tsbuildinfo
 evals/report.md
+handout.md
+.quorum-demo/
