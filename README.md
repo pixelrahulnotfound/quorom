@@ -1,14 +1,16 @@
 # Quorum
 
-**Code review that follows your chain of command.**
-
 [![CI](https://github.com/pixelrahulnotfound/quorom/actions/workflows/ci.yml/badge.svg)](https://github.com/pixelrahulnotfound/quorom/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 
-Most AI reviewers give every team the same generic comments. Quorum replays an actual review
-hierarchy — peer, lead, domain owner, security/architecture guild — and makes each level argue
-from evidence. Deterministic checks run first. An LLM is optional. Policy decides who must be
-human.
+Quorum reviews a pull request through the same chain of command that owns the code. A change
+starts with a peer, moves to the team lead, then to the CODEOWNERS domain owner, and finally to
+the security and architecture guild. Each level reviews the diff and the evidence behind it, and
+policy decides which levels must be human.
+
+Deterministic checks run before any model does. Quorum catches removed symbols with stale
+callers, committed secrets, missing migrations, and missing tests without an LLM. A model is
+optional; when it runs, it explains findings and cannot invent a blocker on its own.
 
 ![Quorum CLI blocking a committed secret](docs/assets/demo.gif)
 
@@ -16,18 +18,17 @@ human.
 > Postgres/RLS store, and taste logic are implemented and tested. It is not a production SaaS
 > yet; see [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md) for exact gaps.
 
-## Why this is different
+## How the review works
 
-- **Hierarchy, not one generic reviewer.** L1 peer -> L2 lead -> L3 CODEOWNERS/domain owner ->
-  L4 security and architecture guild. Each level has a scope and escalation triggers.
-- **Deterministic first.** Removed symbols with stale callers, secrets, missing migrations, and
-  missing tests are caught without a model. A model may explain; it cannot invent a blocker.
-- **Evidence or it did not happen.** Findings carry diff/evidence references. The API publishes
-  a versioned `quorum.review/1` artifact.
-- **Taste is policy, with consent.** Profiles are mined from review history, versioned, and
-  consent-gated. Person-scoped profiles default to role labels.
-- **Agents can call it.** A2A 1.0 (`message/send`, `message/stream`, `tasks/get`,
-  `tasks/cancel`) plus a CLI hook for coding agents.
+- The hierarchy is L1 peer, L2 lead, L3 CODEOWNERS/domain owner, and L4 security and architecture
+  guild. Each level has a scope and escalation triggers.
+- Deterministic checks run first. A model may explain a finding but cannot create a blocker.
+- Findings carry diff and evidence references. The API publishes a versioned `quorum.review/1`
+  artifact.
+- Taste profiles are mined from review history, versioned, and consent-gated. Person-scoped
+  profiles default to role labels.
+- Agents can call Quorum through A2A 1.0 (`message/send`, `message/stream`, `tasks/get`,
+  `tasks/cancel`) or the CLI hook.
 
 ## What works today
 
@@ -143,17 +144,20 @@ CLI / MCP / A2A / GitHub webhook
    -> verify -> verdict + artifact
 ```
 
-- `packages/shared` — zod domain contracts: findings, policy, taste, context, A2A state.
-- `packages/engine` — pure review pipeline, risk, policy merge, chain resolver, deterministic
-  checks, grounding, prompts, publisher.
-- `packages/db` — migrations, advisory-locked runner, production `Store`, pg-boss queue.
-- `packages/taste` — mining, ranking, prompt assembly, severity bounds, agreement evaluation.
-- `packages/a2a` — artifact schema, agent card, JSON-RPC, SSE, task transitions.
-- `packages/agent-runtime` — direct OpenAI/Anthropic JSON runtime and OpenCode bridge contract.
-- `apps/api`, `apps/worker`, `apps/cli` — the self-hosted control plane.
-- `apps/remote`, `apps/forge` — legacy Atlassian/contest demo, kept for reference.
-- `evals` — 14 planted-bug cases with a scripted fake LLM.
-- `fixtures/demo/shop-api` — demo repository snapshot.
+- `packages/shared` holds zod domain contracts: findings, policy, taste, context, A2A state.
+- `packages/engine` holds the pure review pipeline, risk, policy merge, chain resolver,
+  deterministic checks, grounding, prompts, and publisher.
+- `packages/db` holds migrations, the advisory-locked runner, the production `Store`, and the
+  pg-boss queue.
+- `packages/taste` holds mining, ranking, prompt assembly, severity bounds, and agreement
+  evaluation.
+- `packages/a2a` holds the artifact schema, agent card, JSON-RPC, SSE, and task transitions.
+- `packages/agent-runtime` holds the direct OpenAI/Anthropic JSON runtime and the OpenCode bridge
+  contract.
+- `apps/api`, `apps/worker`, and `apps/cli` are the self-hosted control plane.
+- `apps/remote` and `apps/forge` are the legacy Atlassian/contest demo, kept for reference.
+- `evals` has 14 planted-bug cases with a scripted fake LLM.
+- `fixtures/demo/shop-api` is the demo repository snapshot.
 
 ## Tests
 
