@@ -22,7 +22,6 @@ Set at least:
 
 ```dotenv
 ALLOW_DEV_AUTH=true
-DEMO_MODE=true
 PORT=8787
 ```
 

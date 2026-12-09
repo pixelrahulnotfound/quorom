@@ -1,6 +1,6 @@
 import type { DemoLoad, DemoStatus } from './types';
 
-export const API_URL = (import.meta.env.VITE_QUORUM_API_URL ?? 'http://localhost:8787').replace(/\/$/, '');
+export const API_URL = (import.meta.env.VITE_QUORUM_API_URL ?? '').replace(/\/$/, '');
 export const TENANT = import.meta.env.VITE_QUORUM_TENANT ?? 'demo-cloud';
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
