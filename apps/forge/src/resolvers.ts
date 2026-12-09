@@ -74,4 +74,32 @@ resolver.define('demoStatus', async () => {
   return remoteJson('/v1/demo/status', 'GET');
 });
 
+resolver.define('getIssueReviews', async () => {
+  const status = await remoteJson<{
+    runs: Array<{
+      id: string;
+      repo: string;
+      prNumber: number;
+      status: string;
+      result: {
+        risk?: { band?: string };
+        checkConclusion?: string;
+        findings?: unknown[];
+      } | null;
+    }>;
+  }>('/v1/demo/status', 'GET');
+
+  const items = (status.runs ?? []).slice(0, 10).map((run) => ({
+    id: run.id,
+    repo: run.repo,
+    prNumber: run.prNumber,
+    status: run.status,
+    riskBand: run.result?.risk?.band ?? null,
+    checkConclusion: run.result?.checkConclusion ?? null,
+    findings: run.result?.findings?.length ?? 0,
+  }));
+
+  return { items };
+});
+
 export const uiResolver = resolver.getDefinitions();

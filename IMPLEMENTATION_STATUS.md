@@ -41,7 +41,7 @@ and there is evidence in this repository. Aspirational documentation does not co
 | A2A 1.0 | Done (core) | Agent card, JSON-RPC methods, `quorum.review/1` artifact, task lifecycle, SSE replay/heartbeat, idempotency, `tasks/get`, `tasks/cancel`. |
 | OpenCode runtime | Partial | Bridge client contract exists with session/review/cancel/trace endpoints; no deployed OpenCode server or worker wiring yet. |
 | Codegraph / DeepWiki / Jira / Confluence | Not started | Engine ports exist; production adapters and indexing are absent, so reviews run degraded. |
-| Web dashboard | Not started | No browser UI in this repository. |
+| Web dashboard | Demo | `apps/web` (Vite) and the Forge hub render demo reviews: risk, chain, findings, brief, artifacts. The self-hosted API dashboard is not built. |
 
 ## Verification
 

@@ -14,9 +14,9 @@ optional; when it runs, it explains findings and cannot invent a blocker on its 
 
 ![Quorum CLI blocking a committed secret](docs/assets/demo.gif)
 
-> Status: working self-hosted prototype. The core review path, API, worker, CLI, A2A endpoint,
-> Postgres/RLS store, and taste logic are implemented and tested. It is not a production SaaS
-> yet; see [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md) for exact gaps.
+> Status: working prototype. The review engine, self-hosted API/worker/CLI, A2A endpoint,
+> Postgres/RLS store, Atlassian Forge app, and web showcase are implemented and tested. It is not a
+> production SaaS yet; see [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md) for exact gaps.
 
 ## How the review works
 
@@ -42,10 +42,40 @@ optional; when it runs, it explains findings and cannot invent a blocker on its 
 | Taste | Consent-gated schema, deterministic mining, ranking, prompt budget, severity bounds, agreement metrics |
 | A2A | Agent card, JSON-RPC, SSE replay, task lifecycle, `quorum.review/1` artifact |
 | GitHub | Webhook HMAC, delivery dedupe, installation lookup, public diff fetch |
+| Forge app | Hub demo runner, risk/chain/findings/brief, setup self-test, issue panel |
+| Web showcase | Vite dashboard over the demo remote: risk, chain, findings, brief, artifacts |
 
 Not wired yet: GitHub App JWT/check publishing, codegraph/DeepWiki/Jira/Confluence adapters,
-OpenCode server, OIDC browser sessions, profile-mining worker, dashboard, Docker service image,
-and CI coverage for the Postgres integration test. Details in `IMPLEMENTATION_STATUS.md`.
+OpenCode server, OIDC browser sessions, profile-mining worker, hosted Forge remote, Docker service
+image, and CI coverage for the Postgres integration test. Details in `IMPLEMENTATION_STATUS.md`.
+
+## Atlassian app and web showcase
+
+`apps/forge` is a Jira Forge app built with UI Kit 2. Its resolvers call `apps/remote` through
+`invokeRemote`. The hub runs the demo review and renders the verdict, risk, chain, findings, and
+human brief. The setup page runs the remote self-test. The issue panel lists recent runs.
+
+`apps/web` is a standalone Vite dashboard for the same remote, styled from `DESIGN.md`. It is the
+fastest way to inspect the review artifact without a Jira site.
+
+```text
+Jira (apps/forge, UI Kit) --invokeRemote--> apps/remote
+browser (apps/web, Vite)  --HTTP--------> apps/remote
+```
+
+Run both locally:
+
+```bash
+pnpm dev:demo-remote   # terminal 1, port 8787
+pnpm dev:web           # terminal 2, port 5173
+```
+
+Open the web dashboard and select Run demo review. The remote also serves the Forge resolvers.
+
+Deploying the Forge app needs a registered app id and a public remote URL. `apps/forge/manifest.yml`
+ships placeholders for both. Follow [docs/SETUP.md](docs/SETUP.md), then run `forge deploy` and
+`forge install --upgrade`. The demo remote uses in-memory adapters and fixture code; see
+[docs/DEVIATIONS.md](docs/DEVIATIONS.md).
 
 ## Quickstart
 
@@ -155,7 +185,8 @@ CLI / MCP / A2A / GitHub webhook
 - `packages/agent-runtime` holds the direct OpenAI/Anthropic JSON runtime and the OpenCode bridge
   contract.
 - `apps/api`, `apps/worker`, and `apps/cli` are the self-hosted control plane.
-- `apps/remote` and `apps/forge` are the legacy Atlassian/contest demo, kept for reference.
+- `apps/forge` is the Jira Forge app; `apps/remote` is its remote service and the web API.
+- `apps/web` is the standalone Vite dashboard for the remote.
 - `evals` has 14 planted-bug cases with a scripted fake LLM.
 - `fixtures/demo/shop-api` is the demo repository snapshot.
 
@@ -167,6 +198,7 @@ pnpm -r test
 TEST_DATABASE_URL='postgres://quorum:quorum-local@localhost:5432/quorum' \
   pnpm --filter @quorum/db test
 pnpm eval:fake
+pnpm build:web
 ```
 
 The database integration suite is skipped unless `TEST_DATABASE_URL` is set; it asserts RLS
@@ -182,16 +214,17 @@ tenant isolation, idempotent runs, findings/evidence, and terminal run updates.
   leaves the process.
 - Demo credentials and data are synthetic.
 
-## Legacy contest app
+## Deploying the Forge app
 
-The original Atlassian Codegeist demo lives in `apps/forge` and `apps/remote`. It still runs and
-has its own demo mode, but it uses in-memory adapters and fixture paths. The production path is
-`apps/api` + `apps/worker` + `packages/db`.
+The Forge app is the Atlassian submission surface. The self-hosted control plane in `apps/api` and
+`apps/worker` remains the production path. Before deploying, replace the placeholder app id and
+remote URL in `apps/forge/manifest.yml`, host `apps/remote` at that URL, and follow
+[docs/SETUP.md](docs/SETUP.md).
 
 ```bash
-pnpm eval:fake
-pnpm dev:remote   # legacy demo service
-pnpm dev:forge
+forge register
+forge deploy
+forge install --upgrade
 ```
 
 ## License
