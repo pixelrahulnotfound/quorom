@@ -1,28 +1,31 @@
-import type { ChainLevel } from '../types';
-import { chainStatusLabel, chainTone } from '../lib/format';
+import type { ReviewResult } from '../types';
+import { chainLabel, chainTone, modeLabel } from '../lib/format';
+import { CircleDot } from '../icons';
 
-interface Props {
-  chain: ChainLevel[];
-}
-
-export function ChainTimeline({ chain }: Props) {
+export function ChainTimeline({ chain }: { chain: ReviewResult['chain'] }) {
   return (
     <ol className="chain">
       {chain.map((level) => (
-        <li className="chain-row" key={`${level.level}-${level.persona}`}>
-          <div className={`chain-node tone-${chainTone(level.status)}`}>{level.level}</div>
-          <div className="chain-body">
-            <div className="chain-top">
-              <span className="eyebrow">L{level.level}</span>
-              <span className={`pill tone-${chainTone(level.status)}`}>
-                {chainStatusLabel(level.status)}
-              </span>
-              {level.brief ? <span className="tag">human brief</span> : null}
+        <li key={`${level.level}-${level.persona}`} className={`chain-row is-${chainTone(level.status)}`}>
+          <span className="chain-marker" aria-hidden>
+            <CircleDot size={16} />
+          </span>
+          <div className="chain-main">
+            <div className="chain-head">
+              <span className="chain-level">L{level.level}</span>
+              <strong>{level.persona}</strong>
+              <span className={`pill tone-${chainTone(level.status)}`}>{chainLabel(level.status)}</span>
+              {level.brief ? <span className="chip">Brief attached</span> : null}
             </div>
-            <h3>{level.persona}</h3>
-            <p className="meta">
-              {level.mode.replace(/_/g, ' ')} · {level.findings.length} findings
-            </p>
+            <div className="chain-meta">
+              <span>{modeLabel(level.mode)}</span>
+              <span className="dot-sep" aria-hidden>
+                ·
+              </span>
+              <span>
+                {level.findings.length} {level.findings.length === 1 ? 'finding' : 'findings'}
+              </span>
+            </div>
             {level.summary ? <p className="chain-summary">{level.summary}</p> : null}
           </div>
         </li>

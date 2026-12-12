@@ -1,31 +1,29 @@
 import type { Brief } from '../types';
-import { formatNumber } from '../lib/format';
+import { Clock, FileCode, Layers } from '../icons';
 
-interface Props {
-  brief: Brief;
-  persona: string;
-}
-
-export function BriefCard({ brief, persona }: Props) {
+export function BriefCard({ brief, persona }: { brief: Brief; persona: string }) {
   return (
-    <article className="brief">
-      <span className="eyebrow">{persona}</span>
+    <section className="brief">
+      <header className="brief-head">
+        <span className="eyebrow">HUMAN BRIEF</span>
+        <span className="chip">{persona}</span>
+      </header>
       <h3>{brief.headline}</h3>
-      <p className="brief-lede">{brief.whyItMatters}</p>
+      <p className="brief-why">{brief.whyItMatters}</p>
 
       <div className="brief-grid">
-        <section>
+        <div className="brief-block">
           <h4>What changed</h4>
           <ul>
             {brief.whatChanged.map((item) => (
               <li key={item}>{item}</li>
             ))}
           </ul>
-        </section>
+        </div>
 
-        <section>
-          <h4>Focus areas</h4>
-          <ul>
+        <div className="brief-block">
+          <h4>Where to look</h4>
+          <ul className="brief-focus">
             {brief.focusAreas.map((item) => (
               <li key={`${item.path}-${item.question}`}>
                 <code>
@@ -36,32 +34,31 @@ export function BriefCard({ brief, persona }: Props) {
               </li>
             ))}
           </ul>
-        </section>
-
-        <section>
-          <h4>Questions to answer</h4>
-          <ul>
-            {brief.suggestedQuestions.map((item) => (
-              <li key={item}>{item}</li>
-            ))}
-          </ul>
-        </section>
-
-        <section>
-          <h4>Blast radius</h4>
-          <p className="brief-stat">
-            {formatNumber(brief.blastRadius.symbols)} symbols ·{' '}
-            {formatNumber(brief.blastRadius.files)} files
-          </p>
-          <ul>
-            {brief.blastRadius.notable.map((item) => (
-              <li key={item}>{item}</li>
-            ))}
-          </ul>
-        </section>
+        </div>
       </div>
 
-      <p className="meta">About {brief.estimatedReviewMinutes} minutes of review</p>
-    </article>
+      <div className="brief-block">
+        <h4>Questions to answer</h4>
+        <ol>
+          {brief.suggestedQuestions.map((item) => (
+            <li key={item}>{item}</li>
+          ))}
+        </ol>
+      </div>
+
+      <footer className="brief-meta">
+        <span>
+          <Layers size={14} /> {brief.blastRadius.symbols} symbols across {brief.blastRadius.files} files
+        </span>
+        <span>
+          <Clock size={14} /> about {brief.estimatedReviewMinutes} minutes
+        </span>
+        {brief.blastRadius.notable.length > 0 ? (
+          <span>
+            <FileCode size={14} /> {brief.blastRadius.notable.join(', ')}
+          </span>
+        ) : null}
+      </footer>
+    </section>
   );
 }
