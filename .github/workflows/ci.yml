@@ -16,8 +16,8 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm typecheck
-      - run: pnpm test
+      - run: pnpm ci:typecheck
+      - run: pnpm ci:test
       - run: pnpm check:traceability
       - run: pnpm eval:fake
 
@@ -25,4 +25,5 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: docker build -f apps/remote/Dockerfile -t quorum-remote .
+      - run: docker build -f apps/api/Dockerfile -t quorum-api .
+      - run: docker build -f apps/worker/Dockerfile -t quorum-worker .

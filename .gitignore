@@ -17,3 +17,9 @@ work/
 evals/report.md
 handout.md
 .quorum-demo/
+
+# Local agent skills and generated promo artifacts
+.agents/
+brag-output/
+quorum-promo/
+skills-lock.json

@@ -8,6 +8,7 @@ export const QUEUE_TOPICS = {
   mineProfile: 'mine-profile',
   notify: 'notify',
   housekeeping: 'housekeeping',
+  deadLetter: 'run-review-dead',
 } as const;
 
 export type QueueTopic = (typeof QUEUE_TOPICS)[keyof typeof QUEUE_TOPICS];
@@ -18,6 +19,7 @@ export interface QueuePort {
   start(): Promise<void>;
   stop(): Promise<void>;
   healthy(): Promise<boolean>;
+  deadLetterCount(): Promise<number>;
 }
 
 const PRIORITY: Record<string, number> = {
@@ -36,11 +38,19 @@ export class PgBossQueue implements QueuePort {
   private started = false;
   private readonly topics = new Set<string>();
 
+  private readonly concurrency: number;
+  private readonly maxAttempts: number;
+  private readonly retryDelaySeconds: number;
+
   constructor(
     connectionString: string,
     private readonly workerId = `quorum-${process.pid}`,
+    options: { concurrency?: number; maxAttempts?: number; retryDelaySeconds?: number } = {},
   ) {
-    this.boss = new PgBoss({ connectionString, application_name: this.workerId });
+    this.concurrency = Math.max(1, Math.floor(options.concurrency ?? 1));
+    this.maxAttempts = Math.max(1, Math.floor(options.maxAttempts ?? 3));
+    this.retryDelaySeconds = Math.max(1, Math.floor(options.retryDelaySeconds ?? 10));
+    this.boss = new PgBoss({ connectionString, application_name: this.workerId, max: Math.max(10, this.concurrency + 2) });
   }
 
   async start(): Promise<void> {
@@ -52,40 +62,57 @@ export class PgBossQueue implements QueuePort {
 
   private async ensureQueue(topic: string): Promise<void> {
     if (this.topics.has(topic)) return;
-    await this.boss.createQueue(topic);
+    if (topic === QUEUE_TOPICS.runReview) {
+      await this.boss.createQueue(QUEUE_TOPICS.deadLetter);
+      await this.boss.createQueue(topic, { deadLetter: QUEUE_TOPICS.deadLetter });
+      // createQueue is a no-op when the queue already exists, so existing installs
+      // would otherwise never get the dead-letter link.
+      await this.boss.updateQueue(topic, { deadLetter: QUEUE_TOPICS.deadLetter });
+    } else {
+      await this.boss.createQueue(topic);
+    }
     this.topics.add(topic);
   }
 
   async enqueue<T extends Json>(topic: string, payload: T, options: JobOptions = {}): Promise<string | null> {
     if (!this.started) await this.start();
     await this.ensureQueue(topic);
+    const maxAttempts = Math.max(1, Math.floor(options.maxAttempts ?? this.maxAttempts));
     return this.boss.send(topic, payload as unknown as object, {
       priority: options.priority ?? PRIORITY[topic] ?? 5,
-      retryLimit: options.maxAttempts ?? 3,
-      retryDelay: 10,
+      retryLimit: maxAttempts - 1,
+      retryDelay: this.retryDelaySeconds,
       retryBackoff: true,
       singletonKey: options.dedupeKey,
       startAfter: options.runAt,
     });
   }
 
+  async schedule<T extends Json>(topic: string, cron: string, payload: T, key: string): Promise<void> {
+    if (!this.started) await this.start();
+    await this.ensureQueue(topic);
+    await this.boss.schedule(topic, cron, payload as unknown as object, { key, tz: 'UTC', missed: 'once' });
+  }
+
   async work<T extends Json>(topic: string, handler: (job: Job<T>) => Promise<void>): Promise<void> {
     if (!this.started) await this.start();
     await this.ensureQueue(topic);
-    await this.boss.work<T>(topic, { batchSize: 1 }, async (jobs: PgBossJob<T>[]) => {
-      for (const job of jobs) {
-        await handler({
-          id: job.id,
-          tenantId: (job.data as { tenantId?: string })?.tenantId ?? null,
-          topic: job.name,
-          payload: job.data,
-          priority: PRIORITY[topic] ?? 5,
-          attempts: job.retryCount,
-          maxAttempts: 3,
-          runAt: new Date().toISOString(),
-          createdAt: new Date().toISOString(),
-        });
-      }
+    await this.boss.work<T>(topic, { batchSize: this.concurrency }, async (jobs: PgBossJob<T>[]) => {
+      await Promise.all(
+        jobs.map((job) =>
+          handler({
+            id: job.id,
+            tenantId: (job.data as { tenantId?: string })?.tenantId ?? null,
+            topic: job.name,
+            payload: job.data,
+            priority: PRIORITY[topic] ?? 5,
+            attempts: job.retryCount,
+            maxAttempts: this.maxAttempts,
+            runAt: new Date().toISOString(),
+            createdAt: new Date().toISOString(),
+          }),
+        ),
+      );
     });
   }
 
@@ -96,6 +123,12 @@ export class PgBossQueue implements QueuePort {
     } catch {
       return false;
     }
+  }
+
+  async deadLetterCount(): Promise<number> {
+    if (!this.started) return 0;
+    const [stats] = await this.boss.getQueueStats(QUEUE_TOPICS.deadLetter, { force: true });
+    return stats?.queuedCount ?? 0;
   }
 
   async stop(): Promise<void> {
@@ -139,6 +172,10 @@ export class InMemoryQueue implements QueuePort {
 
   async healthy(): Promise<boolean> {
     return !this.stopped;
+  }
+
+  async deadLetterCount(): Promise<number> {
+    return 0;
   }
 
   async stop(): Promise<void> {

@@ -62,6 +62,8 @@ describe('artifact mapping', () => {
     sessionId: 's1',
     repoId: null,
     repo: 'acme/app',
+    prNumber: 1,
+    prUrl: 'https://github.com/acme/app/pull/1',
     trigger: 'api',
     status: 'succeeded',
     headSha: 'abc',

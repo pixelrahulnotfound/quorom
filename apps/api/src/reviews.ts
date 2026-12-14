@@ -10,11 +10,15 @@ export const CreateReviewSchema = z.object({
   repoId: z.string().uuid().optional(),
   baseSha: z.string().min(1).max(80).default('HEAD~1'),
   headSha: z.string().min(1).max(80).default('HEAD'),
+  prNumber: z.number().int().positive().optional(),
+  prUrl: z.string().max(500).optional(),
   diff: z.string().min(1).max(5_000_000),
   sessionId: z.string().uuid().optional(),
   revision: z.number().int().positive().optional(),
   policyId: z.string().uuid().nullish(),
   idempotencyKey: z.string().min(1).max(200).nullish(),
+  /** Force a fresh review even when an identical head/diff was already reviewed. */
+  force: z.boolean().optional(),
 });
 
 export type CreateReviewInput = z.input<typeof CreateReviewSchema>;
@@ -35,14 +39,15 @@ export async function createReview(
   tenantId: string,
   actorId: string | null,
   input: z.output<typeof CreateReviewSchema>,
+  options: { existingCheckRunId?: number } = {},
 ): Promise<CreatedReview> {
   let session: ReviewSession | null = null;
-  if (input.sessionId) session = await store.getReviewSession(tenantId, input.sessionId);
+  if (input.sessionId && !input.force) session = await store.getReviewSession(tenantId, input.sessionId);
 
   const hash = diffHash(input.diff);
   const revision = input.revision ?? (session ? session.revision + 1 : 1);
 
-  if (!session) {
+  if (!session && !input.force) {
     const existing = await store.findSessionByHead(tenantId, input.repoFullName, input.headSha);
     if (existing && existing.diffHash === hash) {
       session = existing;
@@ -59,6 +64,8 @@ export async function createReview(
       source: input.source as ReviewSource,
       baseSha: input.baseSha,
       headSha: input.headSha,
+      prNumber: input.prNumber ?? null,
+      prUrl: input.prUrl ?? null,
       diffHash: hash,
       diff: input.diff,
       revision,
@@ -82,6 +89,9 @@ export async function createReview(
   const reusable = existingRun?.status === 'succeeded' || existingRun?.status === 'running';
 
   if (!reusable) {
+    if (options.existingCheckRunId !== undefined) {
+      await store.putPublication(tenantId, run.id, { checkRunId: options.existingCheckRunId, status: 'pending' });
+    }
     await queue.enqueue(
       QUEUE_TOPICS.runReview,
       { tenantId, runId: run.id, sessionId: session.id },

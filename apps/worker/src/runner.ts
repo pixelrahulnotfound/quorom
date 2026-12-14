@@ -2,7 +2,7 @@ import type { LLMPort, ParsedDiff, PrMeta, ReviewInput, StageLog } from '@quorum
 import { DEFAULT_POLICY, parseDiff, runReview } from '@quorum/engine';
 import type { ReviewPolicy, ReviewResult, TenantSettings } from '@quorum/shared';
 import { parseTenantSettings, ReviewPolicySchema } from '@quorum/shared';
-import type { FindingInput, Json, Store, Verdict, ReviewSession } from '@quorum/db';
+import type { FindingInput, Json, Store, Verdict, ReviewSession, Run } from '@quorum/db';
 
 export interface RunReviewJob {
   tenantId: string;
@@ -10,10 +10,15 @@ export interface RunReviewJob {
   sessionId: string;
 }
 
+export interface PublishHook {
+  (run: Run, session: ReviewSession, result: ReviewResult, verdict: Verdict): Promise<{ degraded: string[] }>;
+}
+
 export interface RunnerDeps {
   store: Store;
   llm?: LLMPort | null;
   now?: () => Date;
+  publish?: PublishHook;
 }
 
 export function toFindingInputs(result: ReviewResult): FindingInput[] {
@@ -127,6 +132,7 @@ export async function executeReview(deps: RunnerDeps, job: RunReviewJob): Promis
   const policyRecord = await store.getActivePolicy(job.tenantId, session.repoId);
   const activePolicy = policyFromBody(policyRecord?.body);
 
+  const tenantSettings = settingsFromBody(await store.getTenantSettings(job.tenantId));
   const input: ReviewInput = {
     runId: run.id,
     tenantId: job.tenantId,
@@ -140,13 +146,52 @@ export async function executeReview(deps: RunnerDeps, job: RunReviewJob): Promis
     primer: null,
     context: null,
     contextDegraded: true,
-    settings: settingsFromBody({}),
-    llmEnabled: Boolean(deps.llm),
+    settings: tenantSettings,
+    llmEnabled: Boolean(deps.llm) && tenantSettings.llm.enabled,
     now: deps.now?.(),
   };
 
   try {
-    const result = await runReview(input, { llm: deps.llm ?? null, log });
+    const cancellation = new AbortController();
+    let polling = false;
+    const cancelPoll = setInterval(() => {
+      if (polling) return;
+      polling = true;
+      void store.getRun(job.tenantId, run.id)
+        .then((latest) => {
+          if (latest?.status === 'canceled') cancellation.abort(new Error('review canceled'));
+        })
+        .catch(() => undefined)
+        .finally(() => { polling = false; });
+    }, 500);
+    cancelPoll.unref?.();
+    let result: ReviewResult;
+    try {
+      result = await runReview(input, { llm: deps.llm ?? null, log, signal: cancellation.signal });
+    } finally {
+      clearInterval(cancelPoll);
+    }
+
+    const latest = await store.getRun(job.tenantId, run.id);
+    if (latest?.status === 'canceled') {
+      await store.updateReviewSessionStatus(job.tenantId, session.id, 'canceled');
+      await store.appendAudit({
+        tenantId: job.tenantId,
+        actorType: 'system',
+        action: 'review.canceled',
+        resourceType: 'review_run',
+        resourceId: run.id,
+        after: { stage: 'post_engine' },
+      });
+      return {
+        ...result,
+        status: 'error',
+        checkConclusion: 'neutral',
+        degraded: [...new Set([...result.degraded, 'canceled'])],
+        summary: 'Review was canceled during execution.',
+      };
+    }
+
     const verdict = verdictFor(result);
     await store.insertFindings(job.tenantId, run.id, toFindingInputs(result));
     await store.updateRun(job.tenantId, run.id, {
@@ -178,6 +223,24 @@ export async function executeReview(deps: RunnerDeps, job: RunReviewJob): Promis
       resourceId: run.id,
       after: { verdict, risk: result.risk.score, findings: result.findings.length },
     });
+
+    if (deps.publish) {
+      let degraded: string[] = [];
+      try {
+        const outcome = await deps.publish(run, session, result, verdict);
+        degraded = outcome.degraded;
+      } catch (error) {
+        degraded = ['github_publish'];
+        console.warn('[worker] publish hook failed', error instanceof Error ? error.message : error);
+      }
+      if (degraded.length > 0) {
+        result.degraded = [...new Set([...result.degraded, ...degraded])];
+        await store
+          .updateRun(job.tenantId, run.id, { degraded: result.degraded, result: result as unknown as Json })
+          .catch(() => undefined);
+      }
+    }
+
     return result;
   } catch (error) {
     const message = error instanceof Error ? error.message : 'review failed';

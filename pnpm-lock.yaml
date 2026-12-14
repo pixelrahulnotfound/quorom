@@ -39,6 +39,9 @@ importers:
       '@quorum/engine':
         specifier: workspace:*
         version: link:../../packages/engine
+      '@quorum/github':
+        specifier: workspace:*
+        version: link:../../packages/github
       '@quorum/shared':
         specifier: workspace:*
         version: link:../../packages/shared
@@ -206,9 +209,15 @@ importers:
       '@quorum/engine':
         specifier: workspace:*
         version: link:../../packages/engine
+      '@quorum/github':
+        specifier: workspace:*
+        version: link:../../packages/github
       '@quorum/shared':
         specifier: workspace:*
         version: link:../../packages/shared
+      '@quorum/taste':
+        specifier: workspace:*
+        version: link:../../packages/taste
       pg:
         specifier: ^8.13.1
         version: 8.23.1
@@ -320,6 +329,22 @@ importers:
         specifier: ^3.24.1
         version: 3.25.76
     devDependencies:
+      typescript:
+        specifier: ^5.7.3
+        version: 5.9.3
+      vitest:
+        specifier: ^2.1.8
+        version: 2.1.9(@types/node@22.20.7)
+
+  packages/github:
+    dependencies:
+      '@quorum/engine':
+        specifier: workspace:*
+        version: link:../engine
+    devDependencies:
+      '@types/node':
+        specifier: ^22.10.5
+        version: 22.20.7
       typescript:
         specifier: ^5.7.3
         version: 5.9.3

@@ -7,7 +7,7 @@ async function main(): Promise<void> {
   const db = createDatabase(env.DATABASE_URL);
   await db.migrate();
   const store = new Store(db);
-  const queue = new PgBossQueue(env.DATABASE_URL, `quorum-api-${process.pid}`);
+  const queue = new PgBossQueue(env.DATABASE_URL, `quorum-api-${process.pid}`, { maxAttempts: env.JOB_MAX_ATTEMPTS });
   await queue.start();
 
   const app = buildApp({ store, queue, env, db });

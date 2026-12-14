@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
-import { Link, usePath } from '../../router';
-import { getTenant } from '../../api';
+import { Link, navigate, usePath } from '../../router';
+import { getSession, getTenant, logout } from '../../api';
+import { useApi } from '../../hooks';
 import {
   ArrowUpRight,
   Book,
@@ -38,8 +39,30 @@ function titleFor(path: string): string {
 
 export function AppShell({ children }: { children: ReactNode }) {
   const path = usePath();
-  const tenant = getTenant();
+  const fallbackTenant = getTenant();
+  const sessionApi = useApi(() => getSession(), []);
+  const session = sessionApi.data;
+  const activeWorkspace = session?.workspaces?.find((entry) => entry.tenantId === session.tenantId);
+  const tenant = activeWorkspace?.name ?? fallbackTenant;
+  const initials = (session?.user?.name || session?.user?.email || tenant).slice(0, 2).toUpperCase();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
+
+  useEffect(() => {
+    if (!session) return;
+    if (!session.authenticated) navigate('/login', { replace: true });
+    else if (!session.tenantId) navigate('/onboarding', { replace: true });
+  }, [session]);
+
+  async function signOut() {
+    setSigningOut(true);
+    try {
+      await logout();
+    } finally {
+      setSigningOut(false);
+      navigate('/login');
+    }
+  }
 
   return (
     <div className="app-shell">
@@ -63,7 +86,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <span className="workspace-avatar">{tenant.slice(0, 1).toUpperCase()}</span>
           <span className="workspace-copy">
             <strong>{tenant}</strong>
-            <em>Dev workspace</em>
+            <em>{activeWorkspace ? `${activeWorkspace.plan} plan` : 'Workspace'}</em>
           </span>
           <ArrowUpRight size={15} />
         </Link>
@@ -96,9 +119,20 @@ export function AppShell({ children }: { children: ReactNode }) {
             <ArrowUpRight size={17} />
             <span>Switch workspace</span>
           </Link>
+          {session?.authenticated ? (
+            <button
+              type="button"
+              className="sidebar-link"
+              onClick={() => void signOut()}
+              disabled={signingOut}
+            >
+              <ArrowUpRight size={17} />
+              <span>{signingOut ? 'Signing out' : 'Sign out'}</span>
+            </button>
+          ) : null}
           <div className="sidebar-env">
             <span className="live-dot" aria-hidden />
-            dev auth enabled
+            {session?.authenticated ? 'signed in' : 'dev auth enabled'}
           </div>
         </div>
       </aside>
@@ -125,7 +159,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               <span className="live-dot" aria-hidden />
               {tenant}
             </span>
-            <span className="avatar">{tenant.slice(0, 2).toUpperCase()}</span>
+            <span className="avatar">{initials}</span>
           </div>
         </header>
         <div className="app-content">{children}</div>

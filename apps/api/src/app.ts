@@ -1,30 +1,31 @@
-import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
-import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
+import { randomBytes } from 'node:crypto';
+import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { buildAgentCard, A2AProtocol } from '@quorum/a2a';
-import type { Database, QueuePort, Store } from '@quorum/db';
 import { DEFAULT_POLICY, parseDiff, runDeterministicChecks } from '@quorum/engine';
 import { ReviewPolicySchema } from '@quorum/shared';
-import type { Env } from './env.js';
 import { AuthError, atLeast, authenticate, hashApiKey, requireScope, type Principal } from './auth.js';
 import { A2AGateway } from './a2a-gateway.js';
 import { buildArtifact, parseResult } from './artifact.js';
+import { BillingError, assertReviewAllowed } from './billing.js';
+import { registerAccountRoutes } from './account.js';
+import { registerBillingRoutes } from './billing-routes.js';
+import { registerGithubRoutes } from './github-webhooks.js';
+import { registerTasteRoutes } from './taste-routes.js';
+import { DistributedRateLimiter } from './rate-limit.js';
+import { auditEventsToCsv } from './audit-export.js';
 import { CreateReviewSchema, createReview } from './reviews.js';
+import { billingConfigured, githubAppConfigured } from './env.js';
+import type { AppDeps } from './deps.js';
 
-export interface AppDeps {
-  store: Store;
-  queue: QueuePort;
-  env: Env;
-  db: Database;
-  a2a?: A2AProtocol;
-}
+export type { AppDeps } from './deps.js';
 
 export function buildApp(deps: AppDeps): FastifyInstance {
   const { store, queue, env, db } = deps;
   const app = Fastify({ logger: env.NODE_ENV !== 'test', bodyLimit: 6_000_000 });
   const gateway = new A2AGateway(store, queue, env.REVIEW_WAIT_MS);
   const a2a = deps.a2a ?? new A2AProtocol({ gateway });
-  const limiter = new RateLimiter(env.RATE_LIMIT_PER_MINUTE);
+  const limiter = new DistributedRateLimiter(store, env.RATE_LIMIT_PER_MINUTE);
   const startedAt = Date.now();
 
   app.addContentTypeParser('application/json', { parseAs: 'string' }, (request, body, done) => {
@@ -42,9 +43,34 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     reply.header('x-content-type-options', 'nosniff');
     reply.header('x-frame-options', 'DENY');
     reply.header('referrer-policy', 'no-referrer');
-    if (request.url.startsWith('/healthz') || request.url.startsWith('/readyz') || request.url.startsWith('/.well-known')) return;
-    const key = clientKey(request);
-    if (!limiter.allow(key)) {
+    if (
+      request.url.startsWith('/healthz') ||
+      request.url.startsWith('/readyz') ||
+      request.url.startsWith('/.well-known') ||
+      request.url.startsWith('/webhooks/')
+    ) {
+      return;
+    }
+    const keys = clientKeys(request);
+    const authorization = request.headers.authorization;
+    const hasCredential = Boolean(
+      (typeof authorization === 'string' && authorization.startsWith('Bearer qk_')) ||
+      request.headers.cookie?.includes('quorum_session=') ||
+      request.headers['x-quorum-tenant'],
+    );
+    if (hasCredential) {
+      try {
+        const principal = await authenticate(store, env, request);
+        keys.push(`tenant:${principal.tenantId}`);
+        if (principal.via === 'api-key' && typeof authorization === 'string') {
+          const token = authorization.slice('Bearer '.length).trim();
+          keys.push(`api-key:${hashApiKey(token).toString('hex')}`);
+        }
+      } catch {
+        // Invalid credentials remain limited by the source IP and are rejected by route auth.
+      }
+    }
+    if (!(await limiter.allow(keys))) {
       reply.code(429).send({ error: { code: 'rate_limited', message: 'Too many requests' } });
     }
   });
@@ -52,6 +78,10 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   app.setErrorHandler((error, request, reply) => {
     if (error instanceof AuthError) {
       reply.code(error.statusCode).send({ error: { code: 'unauthorized', message: error.message } });
+      return;
+    }
+    if (error instanceof BillingError) {
+      reply.code(error.statusCode).send({ error: { code: error.code, message: error.message } });
       return;
     }
     if (error instanceof z.ZodError) {
@@ -189,8 +219,29 @@ export function buildApp(deps: AppDeps): FastifyInstance {
 
   app.get('/v1/reviews', async (request) => {
     const principal = await guard(request, 'viewer');
-    const limit = Math.min(Number((request.query as { limit?: string }).limit ?? 25), 100);
-    return { runs: await store.listRuns(principal.tenantId, limit) };
+    const query = z.object({
+      limit: z.coerce.number().int().positive().max(100).default(25),
+      cursor: z.string().max(512).optional(),
+      status: z.enum(['queued', 'running', 'succeeded', 'failed', 'canceled']).optional(),
+    }).parse(request.query);
+    let cursor: { createdAt: string; id: string } | undefined;
+    if (query.cursor) {
+      try {
+        const decoded = JSON.parse(Buffer.from(query.cursor, 'base64url').toString('utf8')) as { createdAt?: unknown; id?: unknown };
+        if (typeof decoded.createdAt !== 'string' || !Number.isFinite(Date.parse(decoded.createdAt)) || typeof decoded.id !== 'string' || !z.string().uuid().safeParse(decoded.id).success) {
+          throw new Error('invalid cursor');
+        }
+        cursor = { createdAt: decoded.createdAt, id: decoded.id };
+      } catch {
+        throw new AuthError(400, 'invalid review cursor');
+      }
+    }
+    const page = await store.listRunsPage({ tenantId: principal.tenantId, limit: query.limit, cursor, status: query.status });
+    const last = page.runs.at(-1);
+    const nextCursor = page.hasMore && last
+      ? Buffer.from(JSON.stringify({ createdAt: last.createdAt, id: last.id }), 'utf8').toString('base64url')
+      : null;
+    return { runs: page.runs, nextCursor };
   });
 
   app.post('/v1/reviews', async (request, reply) => {
@@ -201,6 +252,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
       const cached = await store.getIdempotent(principal.tenantId, idempotency);
       if (cached) return reply.code(cached.status).send(cached.response);
     }
+    await assertReviewAllowed(store, principal.tenantId);
     const created = await createReview(store, queue, principal.tenantId, principal.userId, body);
     const payload = {
       reviewId: created.run.id,
@@ -314,7 +366,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
 
   app.get('/v1/policies', async (request) => {
     const principal = await guard(request, 'viewer');
-    return { active: await store.getActivePolicy(principal.tenantId, null) };
+    return { active: await store.getActivePolicy(principal.tenantId, null), defaultPolicy: DEFAULT_POLICY };
   });
 
   app.post('/v1/policies', async (request, reply) => {
@@ -367,10 +419,26 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     const principal = await guard(request, 'viewer');
     const runs = await store.listRuns(principal.tenantId, 200);
     const verdicts = { pass: 0, warn: 0, block: 0, needs_human: 0, error: 0 };
-    for (const run of runs) if (run.verdict) verdicts[run.verdict] += 1;
+    const byStatus: Record<string, number> = {};
+    const bySeverity: Record<string, number> = {};
+    let findings = 0;
+    let degradedRuns = 0;
+    for (const run of runs) {
+      if (run.verdict) verdicts[run.verdict] += 1;
+      byStatus[run.status] = (byStatus[run.status] ?? 0) + 1;
+      if (run.degraded.length > 0) degradedRuns += 1;
+      const result = parseResult(run);
+      if (!result) continue;
+      findings += result.findings.length;
+      for (const finding of result.findings) bySeverity[finding.severity] = (bySeverity[finding.severity] ?? 0) + 1;
+    }
     return {
       runs: runs.length,
       verdicts,
+      byStatus,
+      findings,
+      bySeverity,
+      degradedRuns,
       completed: runs.filter((run) => run.status === 'succeeded').length,
       failed: runs.filter((run) => run.status === 'failed').length,
       costUsd: Math.round(runs.reduce((sum, run) => sum + run.costUsd, 0) * 1_000_000) / 1_000_000,
@@ -379,68 +447,45 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     };
   });
 
+  app.get('/v1/selftest', async (request) => {
+    const principal = await guard(request, 'viewer');
+    const byok = await store.getByok(principal.tenantId).catch(() => null);
+    const checks = {
+      store: await store.healthy().catch(() => false),
+      queue: await queue.healthy().catch(() => false),
+      github: githubAppConfigured(env),
+      llm: env.LLM_ENABLED && Boolean(byok),
+      billing: billingConfigured(env),
+    };
+    return { ok: checks.store && checks.queue, checks };
+  });
+
   app.get('/v1/audit', async (request) => {
     const principal = await guard(request, 'admin');
     const limit = Math.min(Number((request.query as { limit?: string }).limit ?? 50), 200);
     return { events: await store.listAudit(principal.tenantId, limit) };
   });
 
-  app.post('/webhooks/github', async (request, reply) => {
-    const secret = env.GITHUB_WEBHOOK_SECRET;
-    if (!secret) return reply.code(503).send({ error: { code: 'webhook_disabled', message: 'GITHUB_WEBHOOK_SECRET is not configured' } });
-    const signature = request.headers['x-hub-signature-256'];
-    const rawBody = (request as FastifyRequest & { rawBody?: string }).rawBody ?? '';
-    if (typeof signature !== 'string' || !verifySignature(secret, rawBody, signature)) {
-      return reply.code(401).send({ error: { code: 'invalid_signature', message: 'Invalid signature' } });
-    }
-    const deliveryId = String(request.headers['x-github-delivery'] ?? '');
-    const event = String(request.headers['x-github-event'] ?? '');
-    if (!deliveryId) return reply.code(400).send({ error: { code: 'missing_delivery', message: 'Missing delivery id' } });
-    if (!(await store.claimDelivery('github', deliveryId, event))) return reply.code(202).send({ duplicate: true });
-    if (event !== 'pull_request') return reply.code(202).send({ ignored: event });
-
-    const payload = request.body as GithubPullRequestPayload;
-    const installationId = payload.installation?.id;
-    if (!installationId) return reply.code(202).send({ ignored: 'no installation' });
-    const tenant = await store.tenantByInstallationId(installationId);
-    if (!tenant) return reply.code(202).send({ ignored: 'unlinked installation' });
-    if (!['opened', 'synchronize', 'reopened', 'ready_for_review'].includes(payload.action)) return reply.code(202).send({ ignored: payload.action });
-
-    const diff = await fetchPullDiff(payload.pull_request.diff_url, env.GITHUB_TOKEN);
-    if (!diff) return reply.code(502).send({ error: { code: 'diff_unavailable', message: 'Could not fetch pull request diff' } });
-
-    const created = await createReview(store, queue, tenant.id, null, CreateReviewSchema.parse({
-      source: 'github',
-      repoFullName: payload.repository.full_name,
-      baseSha: payload.pull_request.base.sha,
-      headSha: payload.pull_request.head.sha,
-      diff,
-    }));
-    return reply.code(202).send({ reviewId: created.run.id, sessionId: created.session.id });
+  app.get('/v1/audit/export', async (request, reply) => {
+    const principal = await guard(request, 'admin');
+    const query = z.object({ limit: z.coerce.number().int().positive().max(10_000).default(10_000) }).parse(request.query);
+    const events = await store.listAudit(principal.tenantId, query.limit);
+    return reply
+      .type('text/csv; charset=utf-8')
+      .header('content-disposition', 'attachment; filename="quorum-audit.csv"')
+      .send(auditEventsToCsv(events));
   });
+
+  registerAccountRoutes(app, deps);
+  registerBillingRoutes(app, deps);
+  registerGithubRoutes(app, deps);
+  registerTasteRoutes(app, deps);
 
   return app;
 }
 
-class RateLimiter {
-  private readonly buckets = new Map<string, { count: number; resetAt: number }>();
-  constructor(private readonly perMinute: number) {}
-  allow(key: string): boolean {
-    const now = Date.now();
-    const bucket = this.buckets.get(key);
-    if (!bucket || bucket.resetAt <= now) {
-      this.buckets.set(key, { count: 1, resetAt: now + 60_000 });
-      return true;
-    }
-    bucket.count += 1;
-    return bucket.count <= this.perMinute;
-  }
-}
-
-function clientKey(request: FastifyRequest): string {
-  const tenant = request.headers['x-quorum-tenant'];
-  if (typeof tenant === 'string') return `tenant:${tenant}`;
-  return `ip:${request.ip}`;
+function clientKeys(request: FastifyRequest): string[] {
+  return [`ip:${request.ip}`];
 }
 
 function percentile(values: number[], p: number): number {
@@ -451,38 +496,4 @@ function percentile(values: number[], p: number): number {
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-function verifySignature(secret: string, rawBody: string, header: string): boolean {
-  const digest = `sha256=${createHmac('sha256', secret).update(rawBody).digest('hex')}`;
-  const a = Buffer.from(digest);
-  const b = Buffer.from(header);
-  return a.length === b.length && timingSafeEqual(a, b);
-}
-
-interface GithubPullRequestPayload {
-  action: string;
-  installation?: { id: number };
-  repository: { full_name: string };
-  pull_request: {
-    diff_url: string;
-    base: { sha: string };
-    head: { sha: string };
-  };
-}
-
-async function fetchPullDiff(url: string, token?: string): Promise<string | null> {
-  try {
-    const response = await fetch(url, {
-      headers: {
-        accept: 'application/vnd.github.v3.diff',
-        ...(token ? { authorization: `Bearer ${token}` } : {}),
-        'user-agent': 'quorum-review',
-      },
-    });
-    if (!response.ok) return null;
-    return await response.text();
-  } catch {
-    return null;
-  }
 }

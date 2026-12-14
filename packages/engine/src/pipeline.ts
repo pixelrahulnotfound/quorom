@@ -41,6 +41,7 @@ export interface PipelineDeps {
   llm?: LLMPort | null;
   log?: (log: StageLog) => void;
   now?: () => Date;
+  signal?: AbortSignal;
 }
 
 interface Ledger {
@@ -215,6 +216,7 @@ export async function runReview(input: ReviewInput, deps: PipelineDeps = {}): Pr
   };
 
   const callLlm = async <T>(request: LLMRequest<T>): Promise<T | null> => {
+    deps.signal?.throwIfAborted();
     if (!input.llmEnabled || !deps.llm || ledger.exhausted) return null;
     if (ledger.usd >= cap) {
       ledger.exhausted = true;
@@ -222,7 +224,7 @@ export async function runReview(input: ReviewInput, deps: PipelineDeps = {}): Pr
       return null;
     }
     try {
-      const response = await deps.llm.generateJson(request);
+      const response = await deps.llm.generateJson({ ...request, signal: deps.signal });
       ledger.usd += response.usage.usd;
       ledger.tokensIn += response.usage.in;
       ledger.tokensOut += response.usage.out;
@@ -232,6 +234,7 @@ export async function runReview(input: ReviewInput, deps: PipelineDeps = {}): Pr
       }
       return response.data;
     } catch {
+      deps.signal?.throwIfAborted();
       degraded.add(`llm_${request.stage}`);
       return null;
     }
@@ -341,6 +344,7 @@ export async function runReview(input: ReviewInput, deps: PipelineDeps = {}): Pr
     });
 
     for (const persona of chain) {
+      deps.signal?.throwIfAborted();
       const escalation = evaluateEscalation({
         policy,
         level: persona,

@@ -1,28 +1,25 @@
-import { z } from 'zod';
+import { loadRuntimeConfig, type RuntimeConfig } from '@quorum/shared/server';
 
-const bool = z.preprocess((value) => (value === 'true' || value === true ? true : value === 'false' || value === false ? false : value), z.boolean());
-
-const EnvSchema = z.object({
-  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
-  PORT: z.coerce.number().int().positive().default(8080),
-  HOST: z.string().default('0.0.0.0'),
-  DATABASE_URL: z.string().default('postgres://quorum:quorum-local@localhost:5432/quorum'),
-  PUBLIC_BASE_URL: z.string().default('http://localhost:8080'),
-  ALLOW_DEV_AUTH: bool.default(true),
-  QUORUM_BOOTSTRAP_SIGNUP_TOKEN: z.string().optional(),
-  GITHUB_WEBHOOK_SECRET: z.string().optional(),
-  GITHUB_TOKEN: z.string().optional(),
-  RATE_LIMIT_PER_MINUTE: z.coerce.number().int().positive().default(120),
-  REVIEW_WAIT_MS: z.coerce.number().int().positive().default(20_000),
-  LLM_ENABLED: bool.default(false),
-});
-
-export type Env = z.infer<typeof EnvSchema>;
+/**
+ * The API and worker share a single documented configuration surface. Every
+ * environment variable the product reads is declared in
+ * `packages/shared/src/server.ts` so the deploy, tests, and both services stay
+ * in sync.
+ */
+export type Env = RuntimeConfig;
 
 export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
-  const env = EnvSchema.parse(source);
-  if (env.NODE_ENV === 'production' && env.ALLOW_DEV_AUTH) {
-    throw new Error('ALLOW_DEV_AUTH must be false in production');
-  }
-  return env;
+  return loadRuntimeConfig(source);
+}
+
+export function githubAppConfigured(env: Env): boolean {
+  return Boolean(env.GITHUB_APP_ID && env.GITHUB_PRIVATE_KEY);
+}
+
+export function billingConfigured(env: Env): boolean {
+  return Boolean(env.STRIPE_SECRET_KEY && env.STRIPE_TEAM_PRICE_ID);
+}
+
+export function oauthConfigured(env: Env): boolean {
+  return Boolean(env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET);
 }

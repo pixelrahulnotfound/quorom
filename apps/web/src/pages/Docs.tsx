@@ -65,6 +65,7 @@ export function DocsPage() {
               clears the run history.
             </p>
             <pre className="code-block">
+              <span className="eyebrow">LEGACY DEMO API · apps/remote · NOT USED BY THE DASHBOARD</span>
               <code>
 {`pnpm install
 pnpm dev:demo-remote   # terminal 1, port 8787

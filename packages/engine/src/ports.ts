@@ -29,6 +29,7 @@ export interface LLMRequest<T> {
   maxOutputTokens: number;
   temperature: number;
   cacheKey?: string;
+  signal?: AbortSignal;
 }
 
 export interface LLMPort {

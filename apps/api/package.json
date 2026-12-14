@@ -15,6 +15,7 @@
     "@quorum/a2a": "workspace:*",
     "@quorum/db": "workspace:*",
     "@quorum/engine": "workspace:*",
+    "@quorum/github": "workspace:*",
     "@quorum/shared": "workspace:*",
     "fastify": "^5.2.1",
     "pg": "^8.13.1",

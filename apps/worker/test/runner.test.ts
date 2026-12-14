@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ReviewSession, Run, Store } from '@quorum/db';
+import type { LLMPort } from '@quorum/engine';
 import { DEFAULT_POLICY, parseDiff, runReview } from '@quorum/engine';
 import { parseTenantSettings } from '@quorum/shared';
 import { executeReview, synthesizePr, toFindingInputs, verdictFor } from '../src/runner.js';
@@ -9,7 +10,7 @@ const diff = `diff --git a/src/config.ts b/src/config.ts
 +++ b/src/config.ts
 @@ -1,3 +1,4 @@
  export const config = {
-+  apiKey: "sk_live_1234567890abcdef",
++  apiKey: "AKIA0000000000000000",
    retries: 3,
  };
 `;
@@ -23,6 +24,8 @@ const session: ReviewSession = {
   source: 'api',
   baseSha: 'base',
   headSha: 'head',
+  prNumber: 7,
+  prUrl: 'https://github.com/acme/app/pull/7',
   diffHash: 'hash',
   diff,
   revision: 1,
@@ -38,6 +41,8 @@ const run: Run = {
   sessionId: 's1',
   repoId: null,
   repo: 'acme/app',
+  prNumber: 7,
+  prUrl: 'https://github.com/acme/app/pull/7',
   trigger: 'api',
   status: 'queued',
   headSha: 'head',
@@ -86,6 +91,7 @@ describe('worker runner', () => {
       getRun: async () => ({ ...run }),
       getReviewSession: async () => ({ ...session }),
       getActivePolicy: async () => null,
+      getTenantSettings: async () => null,
       updateRun: async (_tenant: string, _id: string, patch: unknown) => {
         updates.push(patch);
         return { ...run };
@@ -104,5 +110,39 @@ describe('worker runner', () => {
     expect(result.runId).toBe('r1');
     expect(saved.length).toBeGreaterThan(0);
     expect(updates.some((patch) => (patch as { verdict?: string }).verdict === 'block')).toBe(true);
+  });
+
+  it('aborts an in-flight model request when the run is canceled', async () => {
+    let reads = 0;
+    const controllerSignals: AbortSignal[] = [];
+    let canceled = false;
+    const fakeStore = {
+      getRun: async () => {
+        reads += 1;
+        if (reads === 2) canceled = true;
+        return { ...run, status: canceled ? 'canceled' : reads === 1 ? 'queued' : 'running' };
+      },
+      getReviewSession: async () => ({ ...session }),
+      getActivePolicy: async () => null,
+      getTenantSettings: async () => null,
+      updateRun: async () => ({ ...run }),
+      updateReviewSessionStatus: async () => undefined,
+      insertFindings: async () => [],
+      insertStage: async () => undefined,
+      appendAudit: async () => undefined,
+    } as unknown as Store;
+    const llm: LLMPort = {
+      generateJson: async (request) => {
+        if (request.signal) controllerSignals.push(request.signal);
+        await new Promise<void>((_resolve, reject) => {
+          request.signal?.addEventListener('abort', () => reject(request.signal?.reason), { once: true });
+        });
+        throw new Error('expected cancellation');
+      },
+    };
+
+    const result = await executeReview({ store: fakeStore, llm }, { tenantId: 't1', runId: 'r1', sessionId: 's1' });
+    expect(controllerSignals[0]?.aborted).toBe(true);
+    expect(result.degraded).toContain('canceled');
   });
 });

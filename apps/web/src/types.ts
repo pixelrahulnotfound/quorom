@@ -116,6 +116,85 @@ export interface PolicyResponse {
   policy: ReviewPolicy;
 }
 
+export interface AuthConfig {
+  githubOAuth: boolean;
+  billing: boolean;
+  devAuth: boolean;
+  signupTokenRequired: boolean;
+}
+
+export interface SessionUser {
+  id: string;
+  email: string;
+  name: string;
+  avatar: string | null;
+}
+
+export interface WorkspaceSummary {
+  tenantId: string;
+  name: string;
+  slug: string;
+  plan: string;
+  role: string;
+}
+
+export interface Entitlements {
+  plan: {
+    id: string;
+    name: string;
+    priceMonthlyUsd: number | null;
+    includedSeats: number;
+    maxPrivateRepos: number | null;
+    maxMonthlyReviews: number | null;
+    trialDays: number;
+    features: Record<string, boolean>;
+  };
+  subscription: {
+    plan: string;
+    status: string;
+    seats: number;
+    currentPeriodEnd: string | null;
+    trialEndsAt: string | null;
+  } | null;
+  trialing: boolean;
+  active: boolean;
+  reviewQuota: number | null;
+  reviewsUsed: number;
+  privateRepos: boolean;
+  githubAppPublishing: boolean;
+}
+
+export interface SessionInfo {
+  authenticated: boolean;
+  user?: SessionUser;
+  tenantId?: string | null;
+  role?: string | null;
+  scopes?: string[];
+  workspaces?: WorkspaceSummary[];
+  installUrl?: string | null;
+  entitlements?: Entitlements | null;
+}
+
+export interface ByokStatus {
+  configured: boolean;
+  provider: string | null;
+  maskedKey: string | null;
+  model: string | null;
+  baseUrl: string | null;
+  updatedAt: string | null;
+}
+
+export interface DataDeletionRequest {
+  id: string;
+  tenantId: string;
+  requestedBy: string | null;
+  status: string;
+  note: string | null;
+  createdAt: string;
+  scheduledFor: string;
+  completedAt: string | null;
+}
+
 export interface TenantSettings {
   llm: {
     enabled: boolean;

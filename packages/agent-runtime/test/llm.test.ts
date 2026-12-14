@@ -47,6 +47,15 @@ describe('DirectLLMRuntime', () => {
     expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
 
+  it('does not start a request after cancellation', async () => {
+    const fetchImpl = vi.fn<typeof fetch>();
+    const runtime = new DirectLLMRuntime({ provider: 'openai', fetchImpl, redact: false });
+    const controller = new AbortController();
+    controller.abort(new Error('review canceled'));
+    await expect(runtime.generateJson({ ...request(), signal: controller.signal })).rejects.toThrow('review canceled');
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
   it('supports the Anthropic wire format', async () => {
     const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(
       new Response(JSON.stringify({ content: [{ type: 'text', text: '{"verdict":"upheld","reason":"ok"}' }], usage: { input_tokens: 5, output_tokens: 5 } }), { status: 200 }),

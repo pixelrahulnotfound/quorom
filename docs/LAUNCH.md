@@ -37,9 +37,11 @@ real deterministic review path and an honest list of gaps. Engineers reward that
 6. It also speaks A2A 1.0. An agent can submit a diff, poll status, cancel, and receive the same
    structured artifact the CLI gets.
 
-7. What is real: engine, API, worker, CLI, Postgres/RLS, idempotency, A2A, deterministic review.
-   What is not: GitHub App publishing, codegraph/context adapters, dashboard, OIDC, production
-   deploy. The gaps are documented in the repo.
+7. What is implemented locally: engine, production API/worker, CLI, Postgres/RLS, idempotency,
+   A2A, deterministic review, GitHub App publishing code, OAuth sessions, and the production
+   dashboard, retention/deletion sweeps, and Docker images for API and worker. What is not
+   verified: real GitHub/OAuth/Stripe credentials, hosted HTTPS staging, and several context
+   adapters. The gaps are documented in the roadmap status.
 
 8. I am looking for 5 teams to try it and staff engineers to tear the design apart. Repo and
    demo: [link]

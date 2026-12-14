@@ -107,6 +107,7 @@ export class DirectLLMRuntime implements LLMPort {
     let lastError: Error | null = null;
     for (let attempt = 0; attempt <= this.maxRetries; attempt += 1) {
       try {
+        request.signal?.throwIfAborted();
         const completion = await this.complete(model, system, user, request, repair);
         const usage: LLMUsage = {
           in: completion.tokensIn,
@@ -125,6 +126,7 @@ export class DirectLLMRuntime implements LLMPort {
         }
       } catch (error) {
         lastError = error as Error;
+        request.signal?.throwIfAborted();
         if (isNonRetryable(lastError) || attempt === this.maxRetries) {
           this.breaker.failure();
           throw lastError;
@@ -163,7 +165,7 @@ export class DirectLLMRuntime implements LLMPort {
           { role: 'user', content: user },
         ],
       }),
-      signal: AbortSignal.timeout(this.timeoutMs),
+      signal: request.signal ? AbortSignal.any([AbortSignal.timeout(this.timeoutMs), request.signal]) : AbortSignal.timeout(this.timeoutMs),
     });
     const body = (await response.json().catch(() => ({}))) as {
       choices?: Array<{ message?: { content?: string } }>;
@@ -194,7 +196,7 @@ export class DirectLLMRuntime implements LLMPort {
         system,
         messages: [{ role: 'user', content: user }],
       }),
-      signal: AbortSignal.timeout(this.timeoutMs),
+      signal: request.signal ? AbortSignal.any([AbortSignal.timeout(this.timeoutMs), request.signal]) : AbortSignal.timeout(this.timeoutMs),
     });
     const body = (await response.json().catch(() => ({}))) as {
       content?: Array<{ type: string; text?: string }>;

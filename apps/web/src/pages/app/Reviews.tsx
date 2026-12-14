@@ -1,9 +1,10 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { AppShell } from '../../components/app/AppShell';
 import { ErrorState, Loading, PageHeader } from '../../components/app/ui';
 import { RunTable } from '../../components/RunTable';
 import { useApi } from '../../hooks';
 import { getRuns } from '../../api';
+import type { RunRecord } from '../../types';
 import { Link } from '../../router';
 import { ArrowRight, Refresh, Search } from '../../icons';
 
@@ -19,13 +20,33 @@ const FILTERS = [
 export function ReviewsPage() {
   const [status, setStatus] = useState('all');
   const [query, setQuery] = useState('');
+  const [cursor, setCursor] = useState<string | null>(null);
+  const [loadedRuns, setLoadedRuns] = useState<RunRecord[]>([]);
+  const [loadingMore, setLoadingMore] = useState(false);
   const runsApi = useApi(
-    () => getRuns({ limit: 100, ...(status === 'all' ? {} : { status }) }),
+    () => getRuns({ limit: 50, ...(status === 'all' ? {} : { status }) }),
     [status],
   );
 
+  useEffect(() => {
+    setLoadedRuns(runsApi.data?.items ?? []);
+    setCursor(runsApi.data?.nextCursor ?? null);
+  }, [runsApi.data]);
+
+  async function loadMore() {
+    if (!cursor || loadingMore) return;
+    setLoadingMore(true);
+    try {
+      const page = await getRuns({ limit: 50, cursor, ...(status === 'all' ? {} : { status }) });
+      setLoadedRuns((current) => [...current, ...page.items]);
+      setCursor(page.nextCursor);
+    } finally {
+      setLoadingMore(false);
+    }
+  }
+
   const runs = useMemo(() => {
-    const items = runsApi.data?.items ?? [];
+    const items = loadedRuns;
     const needle = query.trim().toLowerCase();
     if (!needle) return items;
     return items.filter(
@@ -34,7 +55,7 @@ export function ReviewsPage() {
         String(run.prNumber).includes(needle) ||
         run.id.toLowerCase().includes(needle),
     );
-  }, [runsApi.data, query]);
+  }, [loadedRuns, query]);
 
   return (
     <AppShell>
@@ -93,14 +114,23 @@ export function ReviewsPage() {
           <ErrorState message={runsApi.error} onRetry={() => runsApi.reload()} />
         ) : null}
         {!runsApi.loading && !runsApi.error ? (
-          <RunTable
-            runs={runs}
-            empty={
-              query
-                ? 'No review matches that search.'
-                : 'Run the demo review from the overview, or request a review from a linked pull request.'
-            }
-          />
+          <>
+            <RunTable
+              runs={runs}
+              empty={
+                query
+                  ? 'No review matches that search.'
+                  : 'No reviews yet. Connect a GitHub repository to start reviewing pull requests.'
+              }
+            />
+            {cursor ? (
+              <div className="panel-foot">
+                <button type="button" className="btn btn-dark btn-sm" onClick={() => void loadMore()} disabled={loadingMore}>
+                  {loadingMore ? 'Loading' : 'Load more reviews'}
+                </button>
+              </div>
+            ) : null}
+          </>
         ) : null}
       </section>
     </AppShell>

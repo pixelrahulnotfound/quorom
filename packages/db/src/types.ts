@@ -71,6 +71,8 @@ export interface ReviewSession {
   source: ReviewSource;
   baseSha: string;
   headSha: string;
+  prNumber: number | null;
+  prUrl: string | null;
   diffHash: string;
   diff: string;
   revision: number;
@@ -89,6 +91,8 @@ export interface Run {
   sessionId: string | null;
   repoId: string | null;
   repo: string;
+  prNumber: number | null;
+  prUrl: string | null;
   trigger: string;
   status: RunStatus;
   headSha: string;
@@ -207,4 +211,98 @@ export interface ProfileRecord {
   activeVersionId: string | null;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface AuthSession {
+  id: string;
+  userId: string;
+  tenantId: string | null;
+  tokenHash: string;
+  userAgent: string | null;
+  ip: string | null;
+  createdAt: string;
+  expiresAt: string;
+  revokedAt: string | null;
+}
+
+export interface TenantInvite {
+  id: string;
+  tenantId: string;
+  email: string;
+  role: MembershipRole;
+  tokenHash: string;
+  invitedBy: string | null;
+  createdAt: string;
+  expiresAt: string;
+  acceptedAt: string | null;
+}
+
+export interface Subscription {
+  tenantId: string;
+  plan: string;
+  status: string;
+  stripeCustomerId: string | null;
+  stripeSubscriptionId: string | null;
+  seats: number;
+  currentPeriodEnd: string | null;
+  trialEndsAt: string | null;
+  cancelAtPeriodEnd: boolean;
+  updatedAt: string;
+}
+
+export interface GithubPublication {
+  runId: string;
+  tenantId: string;
+  checkRunId: number | null;
+  reviewId: number | null;
+  commentId: number | null;
+  status: string;
+  error: string | null;
+  updatedAt: string;
+}
+
+export interface GithubApiBudget {
+  installationId: number;
+  limit: number | null;
+  remaining: number | null;
+  resetAt: string | null;
+  retryAt: string | null;
+  resource: string | null;
+  updatedAt: string;
+}
+
+export interface GithubApiBudgetSnapshot extends Omit<GithubApiBudget, 'installationId' | 'updatedAt'> {
+  status: number;
+}
+
+export interface ByokKey {
+  tenantId: string;
+  provider: string;
+  encryptedKey: string;
+  model: string | null;
+  baseUrl: string | null;
+  updatedBy: string | null;
+  updatedAt: string;
+}
+
+export interface DataDeletionRequest {
+  id: string;
+  tenantId: string;
+  requestedBy: string | null;
+  status: string;
+  note: string | null;
+  createdAt: string;
+  scheduledFor: string;
+  completedAt: string | null;
+}
+
+export interface EmailOutboxItem {
+  id: string;
+  tenantId: string | null;
+  toEmail: string;
+  subject: string;
+  body: string;
+  status: string;
+  createdAt: string;
+  sentAt: string | null;
 }

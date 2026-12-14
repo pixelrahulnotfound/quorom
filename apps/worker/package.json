@@ -15,7 +15,9 @@
     "@quorum/agent-runtime": "workspace:*",
     "@quorum/db": "workspace:*",
     "@quorum/engine": "workspace:*",
+    "@quorum/github": "workspace:*",
     "@quorum/shared": "workspace:*",
+    "@quorum/taste": "workspace:*",
     "pg": "^8.13.1",
     "zod": "^3.24.1"
   },

@@ -5,6 +5,7 @@ import { DocsPage } from './pages/Docs';
 import { PricingPage } from './pages/Pricing';
 import { SecurityPage } from './pages/Security';
 import { LoginPage } from './pages/Login';
+import { OnboardingPage } from './pages/Onboarding';
 import { OverviewPage } from './pages/app/Overview';
 import { ReviewsPage } from './pages/app/Reviews';
 import { ReviewDetailPage } from './pages/app/ReviewDetail';
@@ -43,6 +44,7 @@ export default function App() {
   if (path === '/pricing') return <PricingPage />;
   if (path === '/security') return <SecurityPage />;
   if (path === '/login') return <LoginPage />;
+  if (path === '/onboarding') return <OnboardingPage />;
 
   if (path === '/app') return <OverviewPage />;
   if (path === '/app/reviews') return <ReviewsPage />;

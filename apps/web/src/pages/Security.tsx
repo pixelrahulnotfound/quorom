@@ -85,9 +85,9 @@ export function SecurityPage() {
             <span className="eyebrow">PRIVACY</span>
             <h2>Data we keep</h2>
             <p>
-              The self-hosted deployment keeps review artifacts, findings, usage, and audit events
-              in your database. The hosted demo keeps run data in memory and clears it when the
-              process restarts.
+              The production API stores review diffs, findings, usage, and audit events in the
+              configured Postgres database. Quorum has no hosted production service yet; the
+              legacy demo backend is in-memory and is not the production path.
             </p>
             <p>
               No analytics script runs in the workspace. The Forge app stores only the configuration
@@ -98,11 +98,12 @@ export function SecurityPage() {
             <span className="eyebrow">TERMS</span>
             <h2>Open source core</h2>
             <p>
-              The repository is Apache-2.0. You can inspect, fork, and self-host it. The hosted
-              service is offered as-is during the beta.
+              The repository is Apache-2.0. You can inspect, fork, and self-host it. A hosted SaaS
+              has not launched, so commercial service terms are not available yet.
             </p>
             <p id="terms">
-              The demo workspace is synthetic. Do not submit real secrets or customer data.
+              This prototype has not completed a security review. Do not submit production secrets
+              or sensitive customer data until your deployment has been reviewed.
             </p>
           </div>
         </div>

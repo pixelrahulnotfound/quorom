@@ -94,6 +94,12 @@ export class Database {
     }
   }
 
+  /** Sets RLS context inside a caller-owned transaction. */
+  async setTenantContext(client: pg.PoolClient, tenantId: string): Promise<void> {
+    if (this.rlsRole) await client.query(`SET LOCAL ROLE ${quoteIdent(this.rlsRole)}`);
+    await client.query("SELECT set_config('app.tenant_id', $1, true)", [tenantId]);
+  }
+
   /**
    * Runs work inside a transaction with app.tenant_id set locally. Every
    * tenant-owned query must go through this helper so RLS can enforce isolation
@@ -103,10 +109,7 @@ export class Database {
     return this.withClient(async (client) => {
       await client.query('BEGIN');
       try {
-        if (this.rlsRole) {
-          await client.query(`SET LOCAL ROLE ${quoteIdent(this.rlsRole)}`);
-        }
-        await client.query("SELECT set_config('app.tenant_id', $1, true)", [tenantId]);
+        await this.setTenantContext(client, tenantId);
         const value = await fn(client);
         await client.query('COMMIT');
         return value;
