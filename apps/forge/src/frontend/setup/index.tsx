@@ -12,6 +12,7 @@ import {
   Strong,
   Text,
 } from '@forge/react';
+import ForgeReconciler from '@forge/react';
 import type { SetupStatus } from '../lib';
 import { checkLabel } from '../lib';
 
@@ -104,3 +105,5 @@ export default function SetupPage() {
     </Box>
   );
 }
+
+ForgeReconciler.render(<SetupPage />);

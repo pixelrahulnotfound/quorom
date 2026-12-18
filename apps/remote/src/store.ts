@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { dirname } from 'node:path';
 import type { ContextBundle, ReviewResult } from '@quorum/shared';
 import type {
   A2ATask,
@@ -78,6 +80,55 @@ export class MemoryStore implements Store {
   private a2a = new Map<string, A2ATask>();
   private deliveries = new Map<string, number>();
 
+  constructor(private readonly stateFile?: string) {
+    if (this.stateFile) this.restore();
+  }
+
+  private restore(): void {
+    if (!this.stateFile || !existsSync(this.stateFile)) return;
+    try {
+      const raw = JSON.parse(readFileSync(this.stateFile, 'utf8')) as Record<string, unknown>;
+      const load = <T>(key: string): Array<[string, T]> => {
+        const value = raw[key];
+        return Array.isArray(value) ? (value as Array<[string, T]>) : [];
+      };
+      this.tenants = new Map(load<Tenant>('tenants'));
+      this.runs = new Map(load<RunRecord>('runs'));
+      this.prechecks = new Map(load<PrecheckRecord>('prechecks'));
+      this.contexts = new Map(load<ContextRecord>('contexts'));
+      this.dismissed = new Map(load<DismissedFinding>('dismissed'));
+      this.policies = new Map(load<PolicyRecord>('policies'));
+      this.settings = new Map(load<SettingsRecord>('settings'));
+      this.a2a = new Map(load<A2ATask>('a2a'));
+      this.deliveries = new Map(load<number>('deliveries'));
+    } catch (error) {
+      console.error('failed to restore remote state; starting empty', error);
+    }
+  }
+
+  private persist(): void {
+    if (!this.stateFile) return;
+    try {
+      mkdirSync(dirname(this.stateFile), { recursive: true });
+      const state = {
+        tenants: [...this.tenants.entries()],
+        runs: [...this.runs.entries()],
+        prechecks: [...this.prechecks.entries()],
+        contexts: [...this.contexts.entries()],
+        dismissed: [...this.dismissed.entries()],
+        policies: [...this.policies.entries()],
+        settings: [...this.settings.entries()],
+        a2a: [...this.a2a.entries()],
+        deliveries: [...this.deliveries.entries()],
+      };
+      const tempFile = `${this.stateFile}.${process.pid}.tmp`;
+      writeFileSync(tempFile, JSON.stringify(state));
+      renameSync(tempFile, this.stateFile);
+    } catch (error) {
+      console.error('failed to persist remote state', error);
+    }
+  }
+
   async healthy(): Promise<boolean> {
     return true;
   }
@@ -89,6 +140,7 @@ export class MemoryStore implements Store {
       existing.relayUrl = input.relayUrl;
       existing.secretB64 = input.secretB64;
       existing.deletedAt = null;
+      this.persist();
       return existing;
     }
     const tenant: Tenant = {
@@ -102,6 +154,7 @@ export class MemoryStore implements Store {
       deletedAt: null,
     };
     this.tenants.set(tenant.id, tenant);
+    this.persist();
     return tenant;
   }
 
@@ -119,7 +172,10 @@ export class MemoryStore implements Store {
 
   async linkInstallation(tenantId: string, installationId: number): Promise<void> {
     const tenant = this.tenants.get(tenantId);
-    if (tenant) tenant.installationId = installationId;
+    if (tenant) {
+      tenant.installationId = installationId;
+      this.persist();
+    }
   }
 
   async claimDelivery(deliveryId: string): Promise<boolean> {
@@ -129,6 +185,7 @@ export class MemoryStore implements Store {
     }
     if (this.deliveries.has(deliveryId)) return false;
     this.deliveries.set(deliveryId, Date.now());
+    this.persist();
     return true;
   }
 
@@ -142,12 +199,16 @@ export class MemoryStore implements Store {
 
   async softDeleteTenant(tenantId: string): Promise<void> {
     const tenant = this.tenants.get(tenantId);
-    if (tenant) tenant.deletedAt = now();
+    if (tenant) {
+      tenant.deletedAt = now();
+      this.persist();
+    }
   }
 
   async createRun(input: Omit<RunRecord, 'id' | 'createdAt' | 'updatedAt' | 'result' | 'error'>): Promise<RunRecord> {
     const run: RunRecord = { ...input, id: randomUUID(), result: null, error: null, createdAt: now(), updatedAt: now() };
     this.runs.set(run.id, run);
+    this.persist();
     return run;
   }
 
@@ -155,6 +216,7 @@ export class MemoryStore implements Store {
     const run = this.runs.get(id);
     if (!run) return null;
     Object.assign(run, patch, { updatedAt: now() });
+    this.persist();
     return run;
   }
 
@@ -204,6 +266,7 @@ export class MemoryStore implements Store {
       updatedAt: now(),
     };
     this.prechecks.set(record.id, record);
+    this.persist();
     return record;
   }
 
@@ -211,6 +274,7 @@ export class MemoryStore implements Store {
     const record = this.prechecks.get(id);
     if (!record) return null;
     Object.assign(record, patch, { updatedAt: now() });
+    this.persist();
     return record;
   }
 
@@ -221,6 +285,7 @@ export class MemoryStore implements Store {
   async putContext(requestId: string, bundle: ContextBundle): Promise<ContextRecord> {
     const record = { requestId, bundle, receivedAt: now() };
     this.contexts.set(requestId, record);
+    this.persist();
     return record;
   }
 
@@ -231,6 +296,7 @@ export class MemoryStore implements Store {
   async dismissFinding(input: Omit<DismissedFinding, 'at'>): Promise<DismissedFinding> {
     const record = { ...input, at: now() };
     this.dismissed.set(`${input.tenantId}:${input.findingId}`, record);
+    this.persist();
     return record;
   }
 
@@ -243,6 +309,7 @@ export class MemoryStore implements Store {
     const previous = this.policies.get(key);
     const record: PolicyRecord = { ...input, version: Math.max(input.version, (previous?.version ?? 0) + 1), updatedAt: now() };
     this.policies.set(key, record);
+    this.persist();
     return record;
   }
 
@@ -253,6 +320,7 @@ export class MemoryStore implements Store {
   async putSettings(tenantId: string, settings: unknown): Promise<SettingsRecord> {
     const record = { tenantId, settings, updatedAt: now() };
     this.settings.set(tenantId, record);
+    this.persist();
     return record;
   }
 
@@ -262,6 +330,7 @@ export class MemoryStore implements Store {
 
   async putA2ATask(task: A2ATask): Promise<A2ATask> {
     this.a2a.set(task.id, task);
+    this.persist();
     return task;
   }
 

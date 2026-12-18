@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { webTrigger } from '@forge/api';
+import { asApp, route, webTrigger } from '@forge/api';
 import { kvs } from '@forge/kvs';
 import { remoteJson } from './remote';
 
@@ -10,11 +10,28 @@ export interface StoredTenant {
   siteUrl: string;
 }
 
+async function resolveSiteUrl(contextSiteUrl: string | undefined): Promise<string> {
+  if (contextSiteUrl) return contextSiteUrl;
+  try {
+    const response = await asApp().requestJira(route`/rest/api/3/serverInfo`);
+    if (response.ok) {
+      const info = (await response.json()) as { baseUrl?: string };
+      if (info.baseUrl) return info.baseUrl;
+    }
+    console.error('[quorum] serverInfo failed', response.status);
+  } catch (error) {
+    console.error('[quorum] serverInfo error', error instanceof Error ? error.message : String(error));
+  }
+  return '';
+}
+
 export async function onInstall(event: unknown): Promise<void> {
-  const context = (event as { context?: { siteUrl?: string } })?.context;
+  const context = (event as { context?: { siteUrl?: string; cloudId?: string } })?.context;
+  const siteUrl = await resolveSiteUrl(context?.siteUrl);
+  console.log('[quorum] onInstall start', JSON.stringify({ siteUrl, cloudId: context?.cloudId }));
   const relayUrl = await webTrigger.getUrl('quorum-relay');
+  console.log('[quorum] onInstall relayUrl', relayUrl);
   const secretB64 = randomBytes(32).toString('base64');
-  const siteUrl = context?.siteUrl ?? '';
   let lastError: unknown = null;
   for (let attempt = 0; attempt < 3; attempt += 1) {
     try {
@@ -23,12 +40,14 @@ export async function onInstall(event: unknown): Promise<void> {
         secretB64,
         siteUrl,
       });
+      console.log('[quorum] onInstall remote ok', result.tenantId);
       const stored: StoredTenant = { tenantId: result.tenantId, secretB64, relayUrl, siteUrl };
       await kvs.set('tenant', stored);
-      await kvs.set('install_error', null);
+      await kvs.delete('install_error');
       return;
     } catch (error) {
       lastError = error;
+      console.error('[quorum] onInstall attempt failed', attempt, error instanceof Error ? error.message : String(error));
       await new Promise((resolve) => setTimeout(resolve, 500 * (attempt + 1)));
     }
   }
@@ -37,6 +56,7 @@ export async function onInstall(event: unknown): Promise<void> {
 }
 
 export async function onUninstall(): Promise<void> {
+  console.log('[quorum] onUninstall start');
   try {
     await remoteJson('/v1/forge/uninstall', 'POST', {});
   } finally {

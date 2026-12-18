@@ -1,0 +1,31 @@
+services:
+  - type: web
+    name: quorum-remote-pixelrahul
+    runtime: docker
+    repo: https://github.com/pixelrahulnotfound/quorom
+    branch: main
+    plan: free
+    region: oregon
+    dockerfilePath: ./apps/remote/Dockerfile
+    dockerContext: .
+    healthCheckPath: /healthz
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: development
+      - key: HOST
+        value: 0.0.0.0
+      - key: PUBLIC_BASE_URL
+        value: https://quorum-remote-pixelrahul.onrender.com
+      - key: DEMO_MODE_ENABLED
+        value: "true"
+      - key: ALLOW_DEV_AUTH
+        value: "false"
+      - key: FORGE_APP_ID
+        value: ari:cloud:ecosystem::app/00ec985f-1f52-44ab-8f79-dc3bc5b4cdc2
+      - key: FORGE_JWKS_URL
+        value: https://forge.cdn.prod.atlassian-dev.net/.well-known/jwks.json
+      - key: AUTO_PROVISION_TENANT
+        value: "true"
+      - key: LOG_LEVEL
+        value: info

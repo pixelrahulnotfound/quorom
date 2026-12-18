@@ -33,11 +33,13 @@ that models the chain of command, explains escalation, and never pretends to be 
 
 ## How we built it
 
-- **Forge app** (`apps/forge`): manifest with UI Kit pages, triggers, consumer, lifecycle,
-  actions, agent connector, agent, MCP; HMAC relay; context assembler with Teamwork Graph and
-  Jira REST fallback.
-- **Forge Remote** (`apps/remote`): Fastify, FIT/JWKS verification, GitHub HMAC, A2A JSON-RPC and
-  SSE, GitHub App client, Anthropic adapter, in-memory store/queue behind ports, demo mode.
+- **Forge app** (`apps/forge`): registered and deployed to production; manifest with UI Kit
+  pages, triggers, consumer, lifecycle, actions, agent connector, agent, MCP; HMAC relay; context
+  assembler with Teamwork Graph and Jira REST fallback.
+- **Forge Remote** (`apps/remote`): hosted on HTTPS (`fedora-quorum.tail2cc2db.ts.net:8443`);
+  Fastify, Forge Invocation Token/JWKS verification, GitHub HMAC, A2A JSON-RPC and SSE, GitHub App
+  client, Anthropic adapter, file-backed durable demo state plus in-memory queue behind ports,
+  demo mode.
 - **Engine** (`packages/engine`): pure TypeScript pipeline — triage, deterministic checks, chain
   resolution, persona prompts, adjudication, evidence verification, publisher.
 - **Shared contracts** (`packages/shared`): zod schemas, risk/pricing, redaction.
@@ -57,8 +59,9 @@ that models the chain of command, explains escalation, and never pretends to be 
 
 - 100% recall and precision on 14 eval cases with the fake runner, including a prompt-injection
   twin that produces the same findings as its clean counterpart.
-- A working demo path from seeded PR to check run, review, and Brief with no GitHub or Anthropic
-  key.
+- A live Forge app in Jira (`one-atlas-ojai.atlassian.net`) wired to a hosted Forge Remote with
+  verified invocation tokens, install lifecycle, durable demo state, and a seeded demo path from
+  PR to check run, review, and human Brief with no GitHub or Anthropic key.
 - Three bonus surfaces wired in one manifest: assignable agent, MCP tools + skill, and a
   Teamwork Graph integration boundary with explicit trust labels.
 
@@ -72,10 +75,12 @@ that models the chain of command, explains escalation, and never pretends to be 
 
 ## What's next
 
-- Postgres + pg-boss store/queue with RLS and audit.
+- Move the hosted remote from the file-backed demo store to the Postgres/pg-boss path already
+  implemented in `apps/api` and `apps/worker`.
+- Configure live GitHub App and Anthropic credentials for the hosted remote and verify a real PR.
 - Live CodeGraph and DeepWiki adapters; public demo mirror and index.
 - Consent-based taste mining from review history with versioned profiles.
-- Forge app registration, hosted remote, GitHub App, and a recorded demo.
+- Record and publish the demo video; publish the Developer Console sharing link.
 
 ## Built with
 
@@ -84,6 +89,16 @@ A2A 1.0, MCP, Jira REST, Teamwork Graph, Vitest, Docker.
 
 ## Try it
 
+Live Forge app: install from the sharing link `TODO_INSTALL_LINK`, open **Quorum Hub** in Jira,
+and run **Load demo PR → Run demo review**. Reference site URLs:
+- Hub: https://one-atlas-ojai.atlassian.net/jira/apps/00ec985f-1f52-44ab-8f79-dc3bc5b4cdc2/3032e930-054c-4953-8248-9cb158a31728
+- Setup: https://one-atlas-ojai.atlassian.net/jira/settings/apps/00ec985f-1f52-44ab-8f79-dc3bc5b4cdc2/3032e930-054c-4953-8248-9cb158a31728
+
+Judges need only install the app on a Jira site. No GitHub or Anthropic keys are required for
+the deterministic demo; the hosted remote self-test reports GitHub and LLM as optional/off.
+For Rovo Concierge/agent-connector and MCP surfaces, enable the app in Jira/Rovo as site admin.
+
+Local proof:
 ```bash
 pnpm install && pnpm test && pnpm eval:fake
 cp .env.example .env   # set ALLOW_DEV_AUTH=true

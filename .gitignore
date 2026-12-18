@@ -23,3 +23,5 @@ handout.md
 brag-output/
 quorum-promo/
 skills-lock.json
+
+apps/forge/.forge-dist/

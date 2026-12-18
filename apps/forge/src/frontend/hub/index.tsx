@@ -16,6 +16,7 @@ import {
   Strong,
   Text,
 } from '@forge/react';
+import ForgeReconciler from '@forge/react';
 import type { DemoStatus, ReviewResult } from '../lib';
 import {
   bandAppearance,
@@ -285,3 +286,5 @@ export default function HubPage() {
     </Box>
   );
 }
+
+ForgeReconciler.render(<HubPage />);

@@ -21,6 +21,19 @@ describe('remote server', () => {
     expect(response.json()).toMatchObject({ status: 'ok' });
   });
 
+  it('rejects unknown tenants unless lazy provisioning is enabled', async () => {
+    const runtime = await makeTestServer();
+    app = runtime.app;
+    const denied = await app.inject({ method: 'GET', url: '/v1/selftest', headers: devHeaders('fresh-cloud') });
+    expect(denied.statusCode).toBe(403);
+
+    const lazyRuntime = await makeTestServer({ AUTO_PROVISION_TENANT: 'true' });
+    app = lazyRuntime.app;
+    const allowed = await app.inject({ method: 'GET', url: '/v1/selftest', headers: devHeaders('fresh-cloud') });
+    expect(allowed.statusCode).toBe(200);
+    expect(await lazyRuntime.store.getTenantByCloudId('fresh-cloud')).not.toBeNull();
+  });
+
   it('registers a tenant through the FIT install endpoint in dev auth', async () => {
     const runtime = await makeTestServer();
     app = runtime.app;

@@ -40,18 +40,27 @@ export class FITVerifier {
     if (!this.jwks) this.jwks = createRemoteJWKSet(new URL(this.options.jwksUrl));
     let payload: JWTPayload;
     try {
-      const verified = await jwtVerify(token, this.jwks, { audience: this.options.appId });
+      const verified = await jwtVerify(token, this.jwks, {
+        audience: this.options.appId,
+        issuer: 'forge/invocation-token',
+        algorithms: ['RS256'],
+      });
       payload = verified.payload;
     } catch (error) {
       throw new AuthError('invalid_fit', `Forge Invocation Token rejected: ${(error as Error).message}`);
     }
     const context = (payload.context ?? {}) as Record<string, unknown>;
+    const app = (payload.app ?? {}) as Record<string, unknown>;
+    const appEnv = (app.environment ?? {}) as Record<string, unknown>;
+    if (stringClaim(app.id) && stringClaim(app.id) !== this.options.appId) {
+      throw new AuthError('invalid_fit', 'Forge Invocation Token app id does not match.');
+    }
     const cloudId = stringClaim(payload.cloudId) ?? stringClaim(context.cloudId) ?? stringClaim(payload.cloud_id);
     if (!cloudId) throw new AuthError('missing_cloud_id', 'FIT did not contain a cloudId claim.');
     return {
       cloudId,
-      installationId: stringClaim(context.installationId) ?? stringClaim(payload.installationId),
-      environment: stringClaim(context.environment) ?? stringClaim(payload.environment),
+      installationId: stringClaim(app.installationId) ?? stringClaim(context.installationId) ?? stringClaim(payload.installationId),
+      environment: stringClaim(appEnv.type) ?? stringClaim(context.environment) ?? stringClaim(payload.environment),
       accountId: stringClaim(context.accountId) ?? stringClaim(payload.accountId),
       raw: payload,
     };

@@ -90,6 +90,36 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
 
   app.get('/healthz', async () => ({ status: 'ok', service: 'quorum-remote' }));
 
+  app.get('/privacy', async (_request, reply) => {
+    const policy = `<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Quorum Privacy Policy</title></head>
+<body style="font-family:system-ui,sans-serif;max-width:760px;margin:40px auto;padding:0 20px;line-height:1.6;color:#172b4d">
+<h1>Quorum Privacy Policy</h1>
+<p><strong>Effective date:</strong> December 18, 2026</p>
+<p>Quorum is a hackathon prototype operated by Rahul Kumar. This policy describes the data the Quorum Forge app and its Forge Remote process.</p>
+<h2>Data we process</h2>
+<ul>
+<li>Atlassian site URL, cloud ID, installation ID, app ID, and user account ID supplied by Forge invocation tokens.</li>
+<li>Configuration data needed to connect the Forge app to its remote, including a relay URL and a generated shared secret.</li>
+<li>Demo review data: repository name, pull request number, synthetic diff, findings, review results, and timestamps. The public demo uses synthetic fixture data.</li>
+<li>Operational logs containing request paths, status codes, timings, and errors. Logs do not intentionally contain raw source code or model prompts.</li>
+</ul>
+<h2>How we use data</h2>
+<p>We use this data only to provide and secure the Quorum review experience, diagnose failures, and respond to support requests. We do not sell personal data or use it for advertising.</p>
+<h2>Storage and sharing</h2>
+<p>Forge platform data is processed by Atlassian under Atlassian's terms. The Quorum Forge Remote stores tenant and demo state on a self-hosted server in a private Docker volume. We do not share data with third parties except infrastructure providers needed to run the service or when required by law.</p>
+<h2>Retention and deletion</h2>
+<p>Demo review data is retained while the demo service is running. Uninstalling the app marks the associated tenant inactive. To request deletion of tenant data or ask a privacy question, email <a href="mailto:pg.rahul.015@gmail.com">pg.rahul.015@gmail.com</a>. Residual copies may remain in backups until they expire.</p>
+<h2>Security</h2>
+<p>Forge Invocation Tokens are verified against Atlassian's JWKS, and relay requests are authenticated with a shared secret. No method of transmission or storage is completely secure.</p>
+<h2>Changes</h2>
+<p>We may update this policy as the prototype changes. The effective date above will be revised when we do.</p>
+</body>
+</html>`;
+    return reply.type('text/html; charset=utf-8').send(policy);
+  });
+
   app.get('/readyz', async (_request, reply) => {
     const [storeOk] = await Promise.all([deps.store.healthy()]);
     const ok = storeOk && deps.queue.healthy();
@@ -495,7 +525,20 @@ async function authenticate(
   const devHeader = header(request, 'x-quorum-dev-tenant');
   try {
     const claims = await deps.fit.verify(request.headers.authorization, devHeader);
-    const tenant = await deps.store.getTenantByCloudId(claims.cloudId);
+    let tenant = await deps.store.getTenantByCloudId(claims.cloudId);
+    if (requireTenant && !tenant && deps.env.AUTO_PROVISION_TENANT) {
+      const context = (claims.raw.context ?? {}) as Record<string, unknown>;
+      const siteUrl =
+        typeof context.siteUrl === 'string' && /^https?:\/\//.test(context.siteUrl)
+          ? context.siteUrl
+          : 'https://unknown.atlassian.net';
+      tenant = await deps.store.upsertTenant({
+        cloudId: claims.cloudId,
+        siteUrl,
+        relayUrl: '',
+        secretB64: '',
+      });
+    }
     if (requireTenant && !tenant) {
       fail(reply, 403, 'unknown_tenant', 'This Atlassian site is not installed. Install Quorum from the Marketplace or run the demo setup.');
       return null;

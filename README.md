@@ -15,8 +15,10 @@ optional; when it runs, it explains findings and cannot invent a blocker on its 
 ![Quorum CLI blocking a committed secret](docs/assets/demo.gif)
 
 > Status: working prototype. The review engine, self-hosted API/worker/CLI, A2A endpoint,
-> Postgres/RLS store, Atlassian Forge app, and web showcase are implemented and tested. It is not a
-> production SaaS yet; see [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md) for exact gaps.
+> Postgres/RLS store, Atlassian Forge app, hosted Forge Remote, and web showcase are implemented
+> and tested. The Forge app is deployed to the production Forge environment on
+> `one-atlas-ojai.atlassian.net`; see [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md) and
+> [docs/DEVIATIONS.md](docs/DEVIATIONS.md) for exact gaps.
 
 ## How the review works
 
@@ -42,12 +44,13 @@ optional; when it runs, it explains findings and cannot invent a blocker on its 
 | Taste | Consent-gated schema, deterministic mining, ranking, prompt budget, severity bounds, agreement metrics |
 | A2A | Agent card, JSON-RPC, SSE replay, task lifecycle, `quorum.review/1` artifact |
 | GitHub | Webhook HMAC, delivery dedupe, installation lookup, public diff fetch |
-| Forge app | Hub demo runner, risk/chain/findings/brief, setup self-test, issue panel |
+| Forge app | Deployed to production: Hub demo runner, risk/chain/findings/brief, setup self-test, issue panel, lifecycle, Rovo agent/MCP modules |
 | Web showcase | Vite dashboard over the demo remote: risk, chain, findings, brief, artifacts |
 
-Not wired yet: GitHub App JWT/check publishing, codegraph/DeepWiki/Jira/Confluence adapters,
-OpenCode server, OIDC browser sessions, profile-mining worker, hosted Forge remote, Docker service
-image, and CI coverage for the Postgres integration test. Details in `IMPLEMENTATION_STATUS.md`.
+Not wired yet in the hosted demo: GitHub App credentials and live Anthropic calls (the Forge demo
+uses fixtures and deterministic checks), live DeepWiki/CodeGraph adapters, OpenCode server, OIDC
+browser sessions, Marketplace listing, and CI coverage for the Postgres integration test. Details
+in `IMPLEMENTATION_STATUS.md` and `docs/DEVIATIONS.md`.
 
 ## Atlassian app and web showcase
 
@@ -72,9 +75,17 @@ pnpm dev:web           # terminal 2, port 5173
 
 Open the web dashboard and select Run demo review. The remote also serves the Forge resolvers.
 
-Deploying the Forge app needs a registered app id and a public remote URL. `apps/forge/manifest.yml`
-ships placeholders for both. Follow [docs/SETUP.md](docs/SETUP.md), then run `forge deploy` and
-`forge install --upgrade`. The demo remote uses in-memory adapters and fixture code; see
+The Forge app is registered under app id `ari:cloud:ecosystem::app/00ec985f-1f52-44ab-8f79-dc3bc5b4cdc2`
+and deployed to the production environment. The hosted remote runs at
+`https://fedora-quorum.tail2cc2db.ts.net:8443` (Tailscale Funnel → host `127.0.0.1:8788`), verifies
+Forge Invocation Tokens against Atlassian's JWKS, and persists its demo state in the
+`quorum_remote-data` Docker volume.
+
+Live Jira install on `one-atlas-ojai.atlassian.net`:
+- Hub: https://one-atlas-ojai.atlassian.net/jira/apps/00ec985f-1f52-44ab-8f79-dc3bc5b4cdc2/3032e930-054c-4953-8248-9cb158a31728
+- Setup: https://one-atlas-ojai.atlassian.net/jira/settings/apps/00ec985f-1f52-44ab-8f79-dc3bc5b4cdc2/3032e930-054c-4953-8248-9cb158a31728
+
+The demo remote uses fixture GitHub/LLM adapters and an in-memory queue; see
 [docs/DEVIATIONS.md](docs/DEVIATIONS.md).
 
 ## Quickstart
@@ -217,15 +228,16 @@ tenant isolation, idempotent runs, findings/evidence, and terminal run updates.
 ## Deploying the Forge app
 
 The Forge app is the Atlassian submission surface. The self-hosted control plane in `apps/api` and
-`apps/worker` remains the production path. Before deploying, replace the placeholder app id and
-remote URL in `apps/forge/manifest.yml`, host `apps/remote` at that URL, and follow
-[docs/SETUP.md](docs/SETUP.md).
+`apps/worker` remains the production SaaS path. The registered app manifest already points at the
+hosted remote and uses the production app id.
 
 ```bash
-forge register
-forge deploy
-forge install --upgrade
+cd apps/forge
+forge deploy -e production --approve SYSTEM_USER_CHANGE_RULE --non-interactive
+forge install -e production -s one-atlas-ojai.atlassian.net -p Jira --non-interactive --confirm-scopes
 ```
+
+For local remote setup, environment details, and troubleshooting see [docs/SETUP.md](docs/SETUP.md).
 
 ## License
 

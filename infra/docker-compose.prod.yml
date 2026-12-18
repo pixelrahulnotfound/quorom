@@ -56,6 +56,29 @@ services:
         condition: service_healthy
     networks: [internal]
 
+  remote:
+    build:
+      context: ..
+      dockerfile: apps/remote/Dockerfile
+    restart: unless-stopped
+    env_file:
+      - path: ../.env
+        required: false
+    environment:
+      NODE_ENV: development
+      HOST: 0.0.0.0
+      PORT: 8787
+      PUBLIC_BASE_URL: https://${DOMAIN:?set DOMAIN}:8443
+      FORGE_APP_ID: ${FORGE_APP_ID:?set FORGE_APP_ID}
+      DEMO_MODE_ENABLED: "true"
+      ALLOW_DEV_AUTH: "false"
+      REMOTE_STATE_FILE: /data/state.json
+    ports:
+      - "127.0.0.1:${FORGE_REMOTE_PORT:-8788}:8787"
+    volumes:
+      - remote-data:/data
+    networks: [edge]
+
   web:
     build:
       context: ..
@@ -92,3 +115,4 @@ volumes:
   postgres-data:
   caddy-data:
   caddy-config:
+  remote-data:

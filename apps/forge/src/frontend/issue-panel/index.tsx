@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { invoke, view } from '@forge/bridge';
-import { Box, Heading, Inline, Lozenge, Stack, Text } from '@forge/react';
+import ForgeReconciler, { Box, Heading, Inline, Lozenge, Stack, Text } from '@forge/react';
 import { runAppearance } from '../lib';
 
 interface ReviewRow {
@@ -65,3 +65,5 @@ export default function IssuePanel() {
     </Box>
   );
 }
+
+ForgeReconciler.render(<IssuePanel />);

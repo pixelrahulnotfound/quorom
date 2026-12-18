@@ -6,20 +6,26 @@ and the upgrade path.
 
 ## Infrastructure
 
-1. **Store and queue are in-memory.**
-   `MemoryStore` and `InMemoryQueue` implement the `Store`/`Queue` ports, but the Postgres
-   schema, row-level security, and pg-boss worker are not provisioned. Reason: no database is
-   available in the demo environment. Upgrade: implement the ports in `apps/remote/src/store.ts`
-   and `queue.ts`; the schema is in `docs/SECURITY.md`.
+1. **Hosted Forge Remote store is file-backed and the queue is in-memory.**
+   `apps/api` and `apps/worker` use Postgres with forced RLS and pg-boss, but the separate
+   `apps/remote` Forge Remote service uses `MemoryStore` with JSON snapshots at
+   `/data/state.json` (Docker volume `remote-data`) and `InMemoryQueue`. Reason: the forge demo
+   path needs zero external accounts and must survive container restarts. Upgrade: back
+   `apps/remote/src/store.ts` and `queue.ts` with the same Postgres/pg-boss ports when scaling
+   beyond the demo.
 
 2. **Node 22 locally; Forge runtime is `nodejs24.x`.**
-   The manifest declares the Forge-supported runtime. CI and local development use Node 22,
-   which is the tested floor (`engines.node >= 20`). No Node-24-only API is used.
+   The manifest declares the Forge-supported runtime. CI and local development use Node 22
+   (22.23.4 for the Forge CLI), which is the tested floor (`engines.node >= 20`). No
+   Node-24-only API is used.
 
-3. **No hosted remote is deployed.**
-   `apps/forge/manifest.yml` uses the placeholder `https://quorum-remote.example.com` and a
-   placeholder app id. Registering the Forge app, hosting the remote on public HTTPS, and
-   creating the GitHub App are external tasks.
+3. **Hosted remote uses Tailscale Funnel, not managed infrastructure.**
+   The Forge app is registered (app id `ari:cloud:ecosystem::app/00ec985f-1f52-44ab-8f79-dc3bc5b4cdc2`)
+   and deployed to production. The remote is reachable at
+   `https://fedora-quorum.tail2cc2db.ts.net:8443` through Tailscale Funnel on the developer's
+   host, with the `quorum-remote-1` Compose service behind it. It requires the host and Tailscale
+   daemon to stay online and is not a managed production service. GitHub App and Anthropic
+   credentials are not configured in the hosted remote; the deterministic demo fixtures are used.
 
 ## Integrations
 
@@ -57,8 +63,9 @@ and the upgrade path.
     status). Settings tabs for taste mining, cost caps, and audit views are not built.
 
 11. **No marketplace submission packaging.**
-    The marketplace bonus is not targeted, per the plan. `forge lint`/`forge deploy` require
-    Forge credentials and were not run in this environment.
+    The marketplace bonus is not targeted; installation uses a Developer Console sharing link.
+    `forge lint` reports only the non-blocking `app.rovo` warning and the approved
+    `SYSTEM_USER_CHANGE_RULE`; production deploy has been run.
 
 ## Scope notes
 

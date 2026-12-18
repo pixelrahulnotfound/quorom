@@ -20,7 +20,7 @@ async function main() {
   }
   const database = env.DATABASE_URL ? createDatabase(env.DATABASE_URL) : null;
   if (database) await database.migrate();
-  const store = new MemoryStore();
+  const store = new MemoryStore(env.REMOTE_STATE_FILE);
   const queue = new InMemoryQueue();
   const llm = env.ANTHROPIC_API_KEY ? new AnthropicLLM(env) : null;
   const org = new DemoOrgSource();
