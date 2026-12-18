@@ -6,26 +6,27 @@ and the upgrade path.
 
 ## Infrastructure
 
-1. **Hosted Forge Remote store is file-backed and the queue is in-memory.**
+1. **Hosted Forge Remote store is in-memory/file-backed and the queue is in-memory.**
    `apps/api` and `apps/worker` use Postgres with forced RLS and pg-boss, but the separate
-   `apps/remote` Forge Remote service uses `MemoryStore` with JSON snapshots at
-   `/data/state.json` (Docker volume `remote-data`) and `InMemoryQueue`. Reason: the forge demo
-   path needs zero external accounts and must survive container restarts. Upgrade: back
-   `apps/remote/src/store.ts` and `queue.ts` with the same Postgres/pg-boss ports when scaling
-   beyond the demo.
+   `apps/remote` Forge Remote service uses `MemoryStore` and `InMemoryQueue`. The local Compose
+   setup can mount a JSON snapshot; the Render free service has an ephemeral filesystem and runs
+   with `AUTO_PROVISION_TENANT=true` so the first valid Forge Invocation Token after a restart
+   recreates the tenant. Demo history and the relay secret reset on restart. Upgrade: back
+   `apps/remote/src/store.ts` and `queue.ts` with Postgres/pg-boss when scaling beyond the demo.
 
 2. **Node 22 locally; Forge runtime is `nodejs24.x`.**
    The manifest declares the Forge-supported runtime. CI and local development use Node 22
    (22.23.4 for the Forge CLI), which is the tested floor (`engines.node >= 20`). No
    Node-24-only API is used.
 
-3. **Hosted remote uses Tailscale Funnel, not managed infrastructure.**
+3. **Hosted remote runs on Render's free tier, not managed production infrastructure.**
    The Forge app is registered (app id `ari:cloud:ecosystem::app/00ec985f-1f52-44ab-8f79-dc3bc5b4cdc2`)
    and deployed to production. The remote is reachable at
-   `https://fedora-quorum.tail2cc2db.ts.net:8443` through Tailscale Funnel on the developer's
-   host, with the `quorum-remote-1` Compose service behind it. It requires the host and Tailscale
-   daemon to stay online and is not a managed production service. GitHub App and Anthropic
-   credentials are not configured in the hosted remote; the deterministic demo fixtures are used.
+   `https://quorum-remote-pixelrahul.onrender.com` via `render.yaml`. Render free instances sleep
+   after 15 minutes without traffic and reset their filesystem, so judges rely on an uptime ping
+   to keep the instance warm and lazy tenant provisioning to recover after restarts. GitHub App
+   and Anthropic credentials are not configured in the hosted remote; deterministic demo fixtures
+   are used.
 
 ## Integrations
 

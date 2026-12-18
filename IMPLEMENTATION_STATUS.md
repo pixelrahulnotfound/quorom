@@ -76,18 +76,18 @@ Manual end-to-end against local Postgres:
   Stripe account, public HTTPS staging, and OpenCode server are unverified. Tenant model keys are
   stored encrypted and used through BYOK when the LLM feature flag is enabled.
 - Production worker intentionally runs degraded without codegraph/context/taste wiring.
-- `apps/remote` is the hosted Forge Remote entrypoint (deployed behind Tailscale Funnel at
-  `https://fedora-quorum.tail2cc2db.ts.net:8443`) with verified Forge Invocation Tokens,
-  file-backed demo state, and fixture GitHub/LLM adapters; it is not the Postgres/pg-boss
-  production path, which remains `apps/api` + `apps/worker`.
+- `apps/remote` is the hosted Forge Remote entrypoint (Render free tier at
+  `https://quorum-remote-pixelrahul.onrender.com`) with verified Forge Invocation Tokens,
+  in-memory/file-backed demo state with lazy tenant recovery, and fixture GitHub/LLM adapters;
+  it is not the Postgres/pg-boss production path, which remains `apps/api` + `apps/worker`.
 - Database access uses `pg` with hand-written SQL; `drizzle-orm` is installed but not adopted.
 - Workspace creation now atomically creates the tenant, owner membership, and trial subscription;
   session selection and audit logging happen after that transaction. Duplicate slugs return `409`.
 - Workspace deletion supports a durable 30-day grace period, owner cancellation, and worker purge;
   daily tenant-configured finding/exemplar retention runs through pg-boss. Postgres integration
   coverage passed against an isolated local PostgreSQL 18.3 cluster.
-- Docker images and an `app` compose profile exist; `apps/remote` is live on Tailscale Funnel for
-  the Forge app, but there is no managed deployment, secret manager, TLS ingress, autoscaling, or
+- Docker images and an `app` compose profile exist; `apps/remote` is live on Render free for the
+  Forge app, but there is no managed deployment, secret manager, TLS ingress, autoscaling, or
   backup/restore drill for the production control plane.
 - No external tracing/error reporting/alerting or third-party security review has been completed.
 - Distributed rate-limit counters use Postgres. GitHub API budget tracking is persisted and

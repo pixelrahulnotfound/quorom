@@ -242,7 +242,7 @@ modules:
     - { key: act-explain-finding, handler: index.actExplainFinding }
 remotes:
   - key: quorum-remote
-    baseUrl: https://fedora-quorum.tail2cc2db.ts.net:8443
+    baseUrl: https://quorum-remote-pixelrahul.onrender.com
     operations: [ fetch, compute ]
     auth:
       appUserToken: { enabled: false }

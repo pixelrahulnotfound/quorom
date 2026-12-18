@@ -6,7 +6,7 @@
    Distribution → Sharing; add link here: `TODO_INSTALL_LINK`), choosing Jira on your Atlassian
    site. The app requests `read/write:jira-work`, `read:jira-user`, `read:confluence-content.all`,
    `search:confluence`, and `storage:app`, and exchanges data with
-   `fedora-quorum.tail2cc2db.ts.net:8443`.
+   `quorum-remote-pixelrahul.onrender.com`.
 2. **Open Quorum Hub** from the Jira apps menu (or the Setup page under Jira Settings → Apps →
    Quorum). **Setup → Run self-test** should report `store`, `queue`, `deepwiki`, and `relay`
    ready (GitHub and LLM stay off in the zero-config demo). On **Quorum Hub**, select
@@ -14,7 +14,9 @@
    blockers, findings, and the human Brief. The issue panel shows recent demo runs.
 3. **Live deployment details:** Forge production environment, app id
    `ari:cloud:ecosystem::app/00ec985f-1f52-44ab-8f79-dc3bc5b4cdc2`, reference site
-   `one-atlas-ojai.atlassian.net`, hosted remote `https://fedora-quorum.tail2cc2db.ts.net:8443`.
+   `one-atlas-ojai.atlassian.net`, hosted remote `https://quorum-remote-pixelrahul.onrender.com`
+   (Render free tier; see `docs/DEVIATIONS.md`). Privacy policy:
+   https://github.com/pixelrahulnotfound/quorom/blob/main/docs/PRIVACY.md.
 
 ## Local proof (no Atlassian account needed)
 

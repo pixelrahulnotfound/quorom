@@ -77,9 +77,10 @@ Open the web dashboard and select Run demo review. The remote also serves the Fo
 
 The Forge app is registered under app id `ari:cloud:ecosystem::app/00ec985f-1f52-44ab-8f79-dc3bc5b4cdc2`
 and deployed to the production environment. The hosted remote runs at
-`https://fedora-quorum.tail2cc2db.ts.net:8443` (Tailscale Funnel → host `127.0.0.1:8788`), verifies
-Forge Invocation Tokens against Atlassian's JWKS, and persists its demo state in the
-`quorum_remote-data` Docker volume.
+`https://quorum-remote-pixelrahul.onrender.com` on Render's free tier (`render.yaml`), verifies
+Forge Invocation Tokens against Atlassian's JWKS, and re-provisions the demo tenant from valid FIT
+claims after free-tier restarts. Add a free uptime ping to keep the free instance awake during
+judging.
 
 Live Jira install on `one-atlas-ojai.atlassian.net`:
 - Hub: https://one-atlas-ojai.atlassian.net/jira/apps/00ec985f-1f52-44ab-8f79-dc3bc5b4cdc2/3032e930-054c-4953-8248-9cb158a31728

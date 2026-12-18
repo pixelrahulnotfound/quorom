@@ -5,7 +5,7 @@ Target: 3–4 minutes, no external credentials.
 ## Before recording (hosted live path — recommended)
 
 1. Confirm the Forge app is installed on `one-atlas-ojai.atlassian.net` and the remote is up:
-   `curl https://fedora-quorum.tail2cc2db.ts.net:8443/healthz` → `{"status":"ok",...}`.
+   `curl https://quorum-remote-pixelrahul.onrender.com/healthz` → `{"status":"ok",...}`.
 2. In Jira, open **Quorum Hub**:
    https://one-atlas-ojai.atlassian.net/jira/apps/00ec985f-1f52-44ab-8f79-dc3bc5b4cdc2/3032e930-054c-4953-8248-9cb158a31728
 3. Open **Setup** once and run **Run self-test** so the recording shows the live remote is healthy
