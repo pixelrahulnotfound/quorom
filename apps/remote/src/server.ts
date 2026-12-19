@@ -1,3 +1,5 @@
+import { createReadStream, existsSync, statSync } from 'node:fs';
+import { extname, join, resolve, sep } from 'node:path';
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { DEFAULT_POLICY, DEMO_PR } from '@quorum/engine';
@@ -119,6 +121,46 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
 </html>`;
     return reply.type('text/html; charset=utf-8').send(policy);
   });
+
+  const webDist = deps.env.WEB_DIST ? resolve(deps.env.WEB_DIST) : null;
+  if (webDist && existsSync(join(webDist, 'index.html'))) {
+    const indexFile = join(webDist, 'index.html');
+    const mime: Record<string, string> = {
+      '.html': 'text/html; charset=utf-8',
+      '.js': 'text/javascript; charset=utf-8',
+      '.css': 'text/css; charset=utf-8',
+      '.json': 'application/json; charset=utf-8',
+      '.svg': 'image/svg+xml',
+      '.png': 'image/png',
+      '.jpg': 'image/jpeg',
+      '.ico': 'image/x-icon',
+      '.txt': 'text/plain; charset=utf-8',
+      '.woff': 'font/woff',
+      '.woff2': 'font/woff2',
+    };
+    app.get('/', async (_request, reply) => {
+      reply.header('cache-control', 'no-cache');
+      return reply.type('text/html; charset=utf-8').send(createReadStream(indexFile));
+    });
+    app.get('/*', async (request, reply) => {
+      const raw = decodeURIComponent((request.params as { '*': string })['*'] ?? '');
+      const candidate = resolve(webDist, raw.replace(/^\/+/, ''));
+      if ((candidate === webDist || candidate.startsWith(webDist + sep)) && existsSync(candidate) && statSync(candidate).isFile()) {
+        const type = mime[extname(candidate).toLowerCase()];
+        if (type) reply.type(type);
+        reply.header(
+          'cache-control',
+          candidate.includes(`${sep}assets${sep}`) ? 'public, max-age=31536000, immutable' : 'no-cache',
+        );
+        return reply.send(createReadStream(candidate));
+      }
+      if (!extname(raw)) {
+        reply.header('cache-control', 'no-cache');
+        return reply.type('text/html; charset=utf-8').send(createReadStream(indexFile));
+      }
+      return fail(reply, 404, 'not_found', `No route for ${request.method} ${request.url}`);
+    });
+  }
 
   app.get('/readyz', async (_request, reply) => {
     const [storeOk] = await Promise.all([deps.store.healthy()]);

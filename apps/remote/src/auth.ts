@@ -26,11 +26,12 @@ export class FITVerifier {
       appId: string;
       jwksUrl: string;
       allowDev: boolean;
+      demoTenant?: string;
     },
   ) {}
 
   async verify(authorization: string | undefined, devTenant?: string): Promise<ForgeClaims> {
-    if (this.options.allowDev && devTenant) {
+    if (devTenant && (this.options.allowDev || (this.options.demoTenant && devTenant === this.options.demoTenant))) {
       return { cloudId: devTenant, installationId: null, environment: 'development', accountId: null, raw: {} };
     }
     if (!authorization?.startsWith('Bearer ')) {

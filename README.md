@@ -58,8 +58,9 @@ in `IMPLEMENTATION_STATUS.md` and `docs/DEVIATIONS.md`.
 `invokeRemote`. The hub runs the demo review and renders the verdict, risk, chain, findings, and
 human brief. The setup page runs the remote self-test. The issue panel lists recent runs.
 
-`apps/web` is a standalone Vite dashboard for the same remote, styled from `DESIGN.md`. It is the
-fastest way to inspect the review artifact without a Jira site.
+`apps/web-remote` is a standalone Vite dashboard for the same remote, styled from `DESIGN.md`. The
+hosted remote builds it and serves it at `/` on the Render URL. `apps/web` is the newer SaaS
+console for the self-hosted control plane (`apps/api`).
 
 ```text
 Jira (apps/forge, UI Kit) --invokeRemote--> apps/remote
@@ -70,7 +71,7 @@ Run both locally:
 
 ```bash
 pnpm dev:demo-remote   # terminal 1, port 8787
-pnpm dev:web           # terminal 2, port 5173
+pnpm dev:web-remote    # terminal 2, port 5173
 ```
 
 Open the web dashboard and select Run demo review. The remote also serves the Forge resolvers.

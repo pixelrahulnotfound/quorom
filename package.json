@@ -20,6 +20,7 @@
     "dev:demo-remote": "ALLOW_DEV_AUTH=true pnpm --filter @quorum/remote dev",
     "dev:forge": "pnpm --filter @quorum/forge dev",
     "dev:web": "pnpm --filter @quorum/web dev",
+    "dev:web-remote": "pnpm --filter @quorum/web-remote dev",
     "build:web": "pnpm --filter @quorum/web build",
     "preview:web": "pnpm --filter @quorum/web preview",
     "dev:api": "pnpm --filter @quorum/api dev",

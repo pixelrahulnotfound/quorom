@@ -38,7 +38,12 @@ async function main() {
   });
   const demo = new DemoService(store, runner);
   const a2a = new A2AService(store, runner);
-  const fit = new FITVerifier({ appId: env.FORGE_APP_ID, jwksUrl: env.FORGE_JWKS_URL, allowDev: env.ALLOW_DEV_AUTH });
+  const fit = new FITVerifier({
+    appId: env.FORGE_APP_ID,
+    jwksUrl: env.FORGE_JWKS_URL,
+    allowDev: env.ALLOW_DEV_AUTH,
+    demoTenant: env.DEMO_WEB_TENANT,
+  });
 
   const app = await buildServer({ env, store, queue, runner, demo, a2a, fit });
   queue.start(async (job) => {

@@ -19,6 +19,8 @@ services:
         value: https://quorum-remote-pixelrahul.onrender.com
       - key: DEMO_MODE_ENABLED
         value: "true"
+      - key: DEMO_WEB_TENANT
+        value: demo-cloud
       - key: ALLOW_DEV_AUTH
         value: "false"
       - key: FORGE_APP_ID

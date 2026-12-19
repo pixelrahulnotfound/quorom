@@ -16,6 +16,8 @@ const EnvSchema = z.object({
   REMOTE_STATE_FILE: z.string().optional(),
   DEMO_MODE_ENABLED: bool(true),
   ALLOW_DEV_AUTH: bool(false),
+  DEMO_WEB_TENANT: z.string().optional(),
+  WEB_DIST: z.string().optional(),
   AUTO_PROVISION_TENANT: bool(false),
   FORGE_APP_ID: z.string().default('dev-app'),
   FORGE_JWKS_URL: z.string().url().default('https://forge.cdn.prod.atlassian-dev.net/.well-known/jwks.json'),
